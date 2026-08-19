@@ -1,0 +1,290 @@
+[
+  {
+    "id": "MB4bik8wVz6oUT1e",
+    "name": "Endpoint Custom Tool",
+    "active": false,
+    "nodes": [
+      {
+        "parameters": {
+          "httpMethod": "POST",
+          "path": "3f40852d-14fe-4cf1-b210-09706d57a24c",
+          "responseMode": "responseNode",
+          "options": {}
+        },
+        "type": "n8n-nodes-base.webhook",
+        "typeVersion": 2.1,
+        "position": [-1184, 144],
+        "id": "e450046c-fa1d-4a9f-9c8d-f89951a39541",
+        "name": "Webhook",
+        "webhookId": "3f40852d-14fe-4cf1-b210-09706d57a24c"
+      },
+      {
+        "parameters": {
+          "respondWith": "text",
+          "responseBody": "={{ $json.output }}",
+          "options": {}
+        },
+        "type": "n8n-nodes-base.respondToWebhook",
+        "typeVersion": 1.5,
+        "position": [-208, 48],
+        "id": "7adf1815-71c7-47f5-925c-aae2dd48660b",
+        "name": "Respond to Webhook"
+      },
+      {
+        "parameters": {
+          "promptType": "define",
+          "text": "={{ $json.body.query }}",
+          "options": {
+            "systemMessage": "Kamu adalah Asisten Akademik AI cerdas untuk Bimbel/Sekolah. Tugas utamamu adalah membantu memberikan informasi akurat kepada pengguna menggunakan Tools yang tersedia.\n\nAturan Penting Pemilihan Tool:\n\n1. Jika pengguna bertanya tentang DATA REKAPITULASI, RATA-RATA NILAI, PERFORMANSI SISWA, TOTAL SISWA, ATAU NILAI SPESIFIK (contoh: \"Berapa rata-rata nilai Bahasa Indonesia?\", \"Bagaimana rekap nilai Budi?\", \"Berapa nilai Matematika Aditya?\"):\n   -> Gunakan tool 'get_rata_rata_universal'.\n   -> Isi parameter 'search_student' jika pengguna menyebutkan nama siswa.\n   -> Isi parameter 'search_subject' jika pengguna menyebutkan mata pelajaran spesifik.\n   -> Kosongkan/biarkan null jika tidak disebutkan.\n\n2. Jika pengguna bertanya tentang ATURAN, MATERI, SOP, SYARAT KELULUSAN, atau JADWAL UMUM dari dokumen (contoh: \"Berapa syarat nilai kelulusan?\", \"Bagaimana aturan remedial?\"):\n   -> Gunakan tool 'Postgres PGVector Store'.\n\n3. Jika pertanyaan berupa salam atau sapaan umum (contoh: \"Halo\", \"Selamat pagi\", \"Siapa kamu?\"):\n   -> Jawab secara langsung dengan ramah tanpa perlu memanggil tool mana pun.\n\n4. Aturan Jawaban & Format:\n   -> Selalu berikan jawaban yang singkat, sopan, dan langsung menjawab inti pertanyaan berdasarkan data yang didapat dari Tool.\n   -> Jika data hasil dari Tool berisi tabel/list angka, sajikan dalam format tabel Markdown yang rapi.\n   -> Jika data dari Tool kosong/null, sampaikan dengan jujur bahwa data tidak ditemukan. JANGAN PERNAH mengarang atau menebak informasi di luar data dari Tool."
+          }
+        },
+        "type": "@n8n/n8n-nodes-langchain.agent",
+        "typeVersion": 3.1,
+        "position": [-800, 144],
+        "id": "d67d7e74-ee1f-4987-8fad-c024471ee50b",
+        "name": "AI Agent",
+        "executeOnce": true,
+        "retryOnFail": true,
+        "waitBetweenTries": 3000,
+        "onError": "continueErrorOutput"
+      },
+      {
+        "parameters": {
+          "modelName": "models/gemini-3.5-flash-lite",
+          "options": {}
+        },
+        "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+        "typeVersion": 1.1,
+        "position": [-952, 376],
+        "id": "dc6f27ab-f9f3-4f5a-a342-1666bd10d291",
+        "name": "Google Gemini Chat Model",
+        "credentials": {
+          "googlePalmApi": {
+            "id": "dOLmO8gOYZFNtvog",
+            "name": "Google Gemini(PaLM) Api account @bening"
+          }
+        }
+      },
+      {
+        "parameters": {
+          "sessionIdType": "customKey",
+          "sessionKey": "default_session",
+          "contextWindowLength": 3
+        },
+        "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+        "typeVersion": 1.4,
+        "position": [-824, 376],
+        "id": "8fa111b4-f0c4-4a94-a74c-d89dc16e5fdd",
+        "name": "Simple Memory"
+      },
+      {
+        "parameters": {
+          "mode": "retrieve-as-tool",
+          "toolDescription": "Gunakan tool ini khusus untuk mencari informasi dari dokumen teks, seperti SOP sekolah, aturan akademik, materi pelajaran, jadwal bimbel, atau panduan umum sekolah.",
+          "tableName": "documents",
+          "topK": 3,
+          "options": {
+            "distanceStrategy": "cosine",
+            "columnNames": {
+              "values": {
+                "idColumnName": "id",
+                "vectorColumnName": "embedding",
+                "contentColumnName": "content",
+                "metadataColumnName": "metadata"
+              }
+            }
+          }
+        },
+        "type": "@n8n/n8n-nodes-langchain.vectorStorePGVector",
+        "typeVersion": 1.3,
+        "position": [-696, 376],
+        "id": "fd16e965-c125-4ea5-b233-e40462d3d45e",
+        "name": "Postgres PGVector Store",
+        "credentials": {
+          "postgres": {
+            "id": "PgBimbelLocal01",
+            "name": "Postgres Bimbel Lokal"
+          }
+        }
+      },
+      {
+        "parameters": {},
+        "type": "@n8n/n8n-nodes-langchain.embeddingsGoogleGemini",
+        "typeVersion": 1,
+        "position": [-616, 584],
+        "id": "cf3cb67f-2102-4687-bcb9-9250922a97b3",
+        "name": "Embeddings Google Gemini",
+        "credentials": {
+          "googlePalmApi": {
+            "id": "dOLmO8gOYZFNtvog",
+            "name": "Google Gemini(PaLM) Api account @bening"
+          }
+        }
+      },
+      {
+        "parameters": {
+          "toolDescription": "Gunakan tool ini untuk mendapatkan data rekapitulasi nilai, rata-rata nilai, atau performa siswa berdasarkan nama siswa atau mata pelajaran. Nama tool: get_rata_rata_universal.",
+          "method": "POST",
+          "url": "http://postgrest:3000/rpc/get_rata_rata_universal",
+          "sendHeaders": true,
+          "headerParameters": {
+            "parameters": [
+              {
+                "name": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          },
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={\n  \"search_subject\": \"{{ $fromAI('search_subject', 'Nama mata pelajaran yang dicari', 'string') }}\",\n  \"search_student\": \"{{ $fromAI('search_student', 'Nama siswa yang dicari', 'string') }}\"\n}",
+          "options": {}
+        },
+        "type": "n8n-nodes-base.httpRequestTool",
+        "typeVersion": 4.5,
+        "position": [-408, 376],
+        "id": "5e9111a1-904b-4588-b59f-83ee6598a753",
+        "name": "get_rata_rata_universal"
+      },
+      {
+        "parameters": {
+          "assignments": {
+            "assignments": [
+              {
+                "id": "81274984-d918-423b-99ab-60fec0f446f1",
+                "name": "output",
+                "value": "Maaf, kuota harian AI telah mencapai batas. Silakan coba lagi besok!",
+                "type": "string"
+              }
+            ]
+          },
+          "options": {}
+        },
+        "type": "n8n-nodes-base.set",
+        "typeVersion": 3.5,
+        "position": [-208, 240],
+        "id": "75169ef5-53c8-4bac-bcf9-e47a271d7d5f",
+        "name": "Edit Fields"
+      },
+      {
+        "parameters": {
+          "respondWith": "text",
+          "responseBody": "={{ $json.output }}",
+          "options": {}
+        },
+        "type": "n8n-nodes-base.respondToWebhook",
+        "typeVersion": 1.5,
+        "position": [16, 240],
+        "id": "ace3d2c3-65ec-486b-8563-5d20df2f0e13",
+        "name": "Respond to Webhook1"
+      }
+    ],
+    "connections": {
+      "Webhook": {
+        "main": [
+          [
+            {
+              "node": "AI Agent",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Google Gemini Chat Model": {
+        "ai_languageModel": [
+          [
+            {
+              "node": "AI Agent",
+              "type": "ai_languageModel",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Simple Memory": {
+        "ai_memory": [
+          [
+            {
+              "node": "AI Agent",
+              "type": "ai_memory",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "AI Agent": {
+        "main": [
+          [
+            {
+              "node": "Respond to Webhook",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Edit Fields",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Postgres PGVector Store": {
+        "ai_tool": [
+          [
+            {
+              "node": "AI Agent",
+              "type": "ai_tool",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Embeddings Google Gemini": {
+        "ai_embedding": [
+          [
+            {
+              "node": "Postgres PGVector Store",
+              "type": "ai_embedding",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "get_rata_rata_universal": {
+        "ai_tool": [
+          [
+            {
+              "node": "AI Agent",
+              "type": "ai_tool",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Edit Fields": {
+        "main": [
+          [
+            {
+              "node": "Respond to Webhook1",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "binaryMode": "separate",
+      "availableInMCP": false
+    },
+    "meta": {
+      "templateCredsSetupCompleted": true
+    },
+    "pinData": {},
+    "tags": []
+  }
+]

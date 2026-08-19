@@ -1,0 +1,1111 @@
+[
+  {
+    "updatedAt": "2026-08-13T16:17:28.724Z",
+    "createdAt": "2026-08-13T14:58:51.468Z",
+    "id": "auxEY3CyRSRm8Ody",
+    "name": "Google Drive to Bimbel Sync",
+    "description": null,
+    "active": false,
+    "isArchived": false,
+    "nodes": [
+      {
+        "parameters": {
+          "pollTimes": {
+            "item": [
+              {
+                "mode": "everyMinute"
+              }
+            ]
+          },
+          "triggerOn": "specificFolder",
+          "folderToWatch": {
+            "__rl": true,
+            "value": "18ky1RVyn48TrvB9bdzUGLcAXD-eRZXiE",
+            "mode": "list",
+            "cachedResultName": "Bahasa Indonesia",
+            "cachedResultUrl": "https://drive.google.com/drive/folders/18ky1RVyn48TrvB9bdzUGLcAXD-eRZXiE"
+          },
+          "event": "fileUpdated",
+          "options": {}
+        },
+        "type": "n8n-nodes-base.googleDriveTrigger",
+        "typeVersion": 1,
+        "position": [
+          -592,
+          1296
+        ],
+        "id": "13850aa6-2914-4a08-9f8a-ba9bbdf08cfd",
+        "name": "Google Drive Trigger1",
+        "credentials": {
+          "googleDriveOAuth2Api": {
+            "id": "FFYn2ZFW4Cf80Xoa",
+            "name": "Google Drive account"
+          }
+        }
+      },
+      {
+        "parameters": {
+          "operation": "download",
+          "fileId": {
+            "__rl": true,
+            "value": "={{ $json.id }}",
+            "mode": "id"
+          },
+          "options": {
+            "googleFileConversion": {
+              "conversion": {
+                "sheetsToFormat": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+              }
+            }
+          }
+        },
+        "type": "n8n-nodes-base.googleDrive",
+        "typeVersion": 3,
+        "position": [
+          -368,
+          1296
+        ],
+        "id": "0ab0ea9b-c879-43f1-a4d4-2c4fabc906de",
+        "name": "Download file",
+        "credentials": {
+          "googleDriveOAuth2Api": {
+            "id": "FFYn2ZFW4Cf80Xoa",
+            "name": "Google Drive account"
+          }
+        }
+      },
+      {
+        "parameters": {
+          "rules": {
+            "values": [
+              {
+                "conditions": {
+                  "options": {
+                    "caseSensitive": true,
+                    "leftValue": "",
+                    "typeValidation": "strict",
+                    "version": 3
+                  },
+                  "conditions": [
+                    {
+                      "leftValue": "={{ $json.name }}{{ $json.mimeType || $binary.data.mimeType }}",
+                      "rightValue": "={{ $json.name.match(/\\.(xlsx|xls|xlsm)$/i)?.[0] || \"___NO_MATCH___\" }}",
+                      "operator": {
+                        "type": "string",
+                        "operation": "contains"
+                      },
+                      "id": "08586a88-60a7-45c0-9692-a0d079775362"
+                    }
+                  ],
+                  "combinator": "and"
+                },
+                "renameOutput": "={{ false }}"
+              },
+              {
+                "conditions": {
+                  "options": {
+                    "caseSensitive": false,
+                    "leftValue": "",
+                    "typeValidation": "strict",
+                    "version": 3
+                  },
+                  "conditions": [
+                    {
+                      "id": "csv-condition-001",
+                      "leftValue": "={{ /\\.csv$/i.test($json.name || '') || /^(text|application)\\/csv(?:;|$)/i.test($json.mimeType || $binary.data?.mimeType || '') }}",
+                      "rightValue": "",
+                      "operator": {
+                        "type": "boolean",
+                        "operation": "true",
+                        "singleValue": true
+                      }
+                    }
+                  ],
+                  "combinator": "and"
+                },
+                "renameOutput": true,
+                "outputKey": "CSV"
+              },
+              {
+                "conditions": {
+                  "options": {
+                    "caseSensitive": true,
+                    "leftValue": "",
+                    "typeValidation": "strict",
+                    "version": 3
+                  },
+                  "conditions": [
+                    {
+                      "id": "d5420868-390b-4978-a78e-ec42c6804644",
+                      "leftValue": "={{ $json.name ? /\\.(pdf|docx|doc|txt)$/i.test($json.name) : false }}",
+                      "rightValue": "={{ $json.name.match(/\\.(pdf|docx|doc|txt)$/i)?.[0] || \"___NO_MATCH___\" }}",
+                      "operator": {
+                        "type": "boolean",
+                        "operation": "true",
+                        "singleValue": true
+                      }
+                    }
+                  ],
+                  "combinator": "and"
+                }
+              }
+            ]
+          },
+          "options": {}
+        },
+        "type": "n8n-nodes-base.switch",
+        "typeVersion": 3.4,
+        "position": [
+          80,
+          1280
+        ],
+        "id": "b11e0f23-7dc2-4657-ae36-1453ed8e08f5",
+        "name": "Switch"
+      },
+      {
+        "parameters": {
+          "jsCode": "const XLSX = require('xlsx');\nconst output = [];\n\nfor (let itemIndex = 0; itemIndex < items.length; itemIndex++) {\n  const item = items[itemIndex];\n  if (!item.binary?.data) {\n    throw new Error(`Binary Excel tidak ditemukan pada item ${itemIndex + 1}. Pastikan Download file menghasilkan binary.data.`);\n  }\n\n  const buffer = await this.helpers.getBinaryDataBuffer(itemIndex, 'data');\n  const workbook = XLSX.read(buffer, {\n    type: 'buffer',\n    cellDates: true,\n    dense: true,\n  });\n\n  if (!workbook.SheetNames.length) {\n    throw new Error(`Workbook ${item.json.name || itemIndex + 1} tidak memiliki sheet.`);\n  }\n\n  for (const sheetName of workbook.SheetNames) {\n    const rows = XLSX.utils.sheet_to_json(workbook.Sheets[sheetName], {\n      defval: null,\n      raw: false,\n      dateNF: 'yyyy-mm-dd',\n    });\n\n    if (!rows.length) {\n      output.push({\n        json: {\n          _sheetName: sheetName,\n          _sourceFile: item.json.name || item.binary.data.fileName || null,\n          _empty: true,\n        },\n        pairedItem: { item: itemIndex },\n      });\n      continue;\n    }\n\n    for (const row of rows) {\n      const clean = {};\n      for (const [key, value] of Object.entries(row)) {\n        clean[key.replace(/^\\uFEFF/, '').trim()] = value;\n      }\n\n      output.push({\n        json: {\n          ...clean,\n          _sheetName: sheetName,\n          _sourceFile: item.json.name || item.binary.data.fileName || null,\n        },\n        pairedItem: { item: itemIndex },\n      });\n    }\n  }\n}\n\nreturn output;"
+        },
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          304,
+          1056
+        ],
+        "id": "7038ee83-e00c-4981-bf82-b88234cd6ec8",
+        "name": "Extract All Sheets"
+      },
+      {
+        "parameters": {
+          "method": "POST",
+          "url": "http://postgrest:3000/data_sekolah_v2",
+          "sendHeaders": true,
+          "headerParameters": {
+            "parameters": [
+              {
+                "name": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "name": "Prefer",
+                "value": "return=minimal"
+              }
+            ]
+          },
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ $('Normalize Metadata Keys').item.json }}",
+          "options": {}
+        },
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.5,
+        "position": [
+          1808,
+          1056
+        ],
+        "id": "aada86ae-20ca-47d0-8f2f-5842e4f598b8",
+        "name": "HTTP Request",
+        "executeOnce": false,
+        "retryOnFail": true,
+        "maxTries": 3,
+        "waitBetweenTries": 2000
+      },
+      {
+        "parameters": {
+          "promptType": "define",
+          "text": "=Tugasmu adalah menstandarkan SELURUH list data dari Excel ke dalam format ARRAY dari objek JSON baku.\n\nDATA INPUT EXCEL (bisa multi-sheet; tiap baris punya field _sheetName bila ada):\n{{ JSON.stringify($json.data) }}\n\nATURAN TAMBAHAN SHEET:\n- Sertakan nama sheet ke metadata.sheet bila field _sheetName ada.\n\nATURAN PEMETAAN DINAMIS:\n1. Ambil SELURUH kolom/field yang ada pada input data Excel tanpa ada satu pun yang terbuang/dihapus.\n2. Petakan nama kolom ke dalam key bahasa Inggris lowercase standar jika ada (misal: \"Mapel\" -> \"subject\", \"Nama Siswa\" -> \"student\", \"Skor\" -> \"score\", \"Pertemuan\" -> \"meeting\", \"Kelas\" -> \"class\", \"Materi\" -> \"topic\", \"Pengampu/Tutor\" -> \"tutor\", \"Kelompok Belajar\" -> \"group\", \"Tanggal\" -> \"date\", \"Predikat\" -> \"predicate\", \"Catatan\" -> \"note\").\n3. Jika ada kolom LAIN yang tidak disebutkan di atas (misal: \"Kehadiran\", \"No Telepon\", \"Nomor Induk\", dll.), TETAP sertakan kolom tersebut ke dalam objek \"metadata\" dengan nama key lowercase sesuai nama kolom aslinya.\n4. Kebersihan Data:\n   - Ubah tanggal serial Excel (seperti 46238) menjadi format YYYY-MM-DD.\n   - Hapus spasi berlebih (trim) pada teks.\n   - Angka nilai/skor harus berupa integer/number bersih.\n\nSTRUKTUR HASIL KELUARAN (STRICT JSON ARRAY):\n[\n  {\n    \"category\": \"NILAI\",\n    \"source_file\": \"{{ $('Download file').first().json.name }}\",\n\"drive_file_id\": \"{{ $('Download file').first().json.id }}\",\n    \"metadata\": {\n      \"student\": \"...\",\n      \"subject\": \"...\",\n      \"score\": ...,\n      \"meeting\": ...,\n      \"class\": \"...\",\n      \"...kolom_lainnya...\": \"...\"\n    }\n  }\n]\n\nPENTING: Output HARUS berupa JSON Array murni tanpa teks pengantar, dan tanpa tanda markdown wrapper ```json.",
+          "batching": {}
+        },
+        "type": "@n8n/n8n-nodes-langchain.chainLlm",
+        "typeVersion": 1.9,
+        "position": [
+          832,
+          944
+        ],
+        "id": "1c8724d3-199a-43fe-86c9-51a4a7c4c398",
+        "name": "Basic LLM Chain1",
+        "retryOnFail": true,
+        "waitBetweenTries": 5000
+      },
+      {
+        "parameters": {
+          "modelName": "models/gemini-flash-lite-latest",
+          "options": {}
+        },
+        "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+        "typeVersion": 1.1,
+        "position": [
+          904,
+          1176
+        ],
+        "id": "20da63b4-92b7-4144-8ba8-08e50707fdf2",
+        "name": "Google Gemini Chat Model1",
+        "credentials": {
+          "googlePalmApi": {
+            "id": "dOLmO8gOYZFNtvog",
+            "name": "Google Gemini(PaLM) Api account @bening"
+          }
+        }
+      },
+      {
+        "parameters": {
+          "aggregate": "aggregateAllItemData",
+          "options": {}
+        },
+        "type": "n8n-nodes-base.aggregate",
+        "typeVersion": 1,
+        "position": [
+          528,
+          1056
+        ],
+        "id": "7a84103f-0233-430d-aa43-3ee7ddef151c",
+        "name": "Aggregate1"
+      },
+      {
+        "parameters": {
+          "mode": "insert",
+          "tableName": "documents",
+          "options": {
+            "columnNames": {
+              "values": {
+                "contentColumnName": "content"
+              }
+            }
+          }
+        },
+        "type": "@n8n/n8n-nodes-langchain.vectorStorePGVector",
+        "typeVersion": 1.3,
+        "position": [
+          784,
+          1552
+        ],
+        "id": "43e7f255-51ff-411f-be74-3ff5f305c629",
+        "name": "Postgres PGVector Store1",
+        "credentials": {
+          "postgres": {
+            "id": "PgBimbelLocal01",
+            "name": "Postgres Bimbel Lokal"
+          }
+        }
+      },
+      {
+        "parameters": {
+          "dataType": "binary",
+          "textSplittingMode": "custom",
+          "options": {
+            "metadata": {
+              "metadataValues": [
+                {
+                  "name": "drive_file_id",
+                  "value": "={{ $('Download file').item.json.id }}"
+                },
+                {
+                  "name": "source_file",
+                  "value": "={{ $('Download file').item.json.name }}"
+                },
+                {
+                  "name": "category",
+                  "value": "MATERI"
+                }
+              ]
+            }
+          }
+        },
+        "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
+        "typeVersion": 1.1,
+        "position": [
+          888,
+          1784
+        ],
+        "id": "d4af26d2-02ad-4aaf-9e3d-b7b283f25bbe",
+        "name": "Default Data Loader1"
+      },
+      {
+        "parameters": {},
+        "type": "@n8n/n8n-nodes-langchain.embeddingsGoogleGemini",
+        "typeVersion": 1,
+        "position": [
+          760,
+          1784
+        ],
+        "id": "7df15a1b-2a51-4b83-97b6-d9a60e78afc6",
+        "name": "Embeddings Google Gemini1",
+        "credentials": {
+          "googlePalmApi": {
+            "id": "dOLmO8gOYZFNtvog",
+            "name": "Google Gemini(PaLM) Api account @bening"
+          }
+        }
+      },
+      {
+        "parameters": {
+          "chunkOverlap": 200,
+          "options": {}
+        },
+        "type": "@n8n/n8n-nodes-langchain.textSplitterRecursiveCharacterTextSplitter",
+        "typeVersion": 1,
+        "position": [
+          968,
+          1992
+        ],
+        "id": "baca5237-0d4f-4338-b72b-b440e8d37fe7",
+        "name": "Recursive Character Text Splitter1"
+      },
+      {
+        "parameters": {
+          "jsCode": "// Mengambil output teks mentah dari LLM Chain\nlet rawText = $input.first().json.text || $input.first().json.output || \"\";\n\n// 1. Bersihkan markdown code block & whitespace\nrawText = rawText.replace(/```json/gi, '').replace(/```/g, '').trim();\n\n// 2. Bersihkan karakter tak kasat mata / invalid control characters\nrawText = rawText.replace(/[\\u0000-\\u001F\\u007F-\\u009F]/g, \"\");\n\n// 3. Perbaiki trailing commas (misal: {\"a\": 1,})\nrawText = rawText.replace(/,\\s*([\\]}])/g, '$1');\n\nlet parsedData = [];\n\ntry {\n  parsedData = JSON.parse(rawText);\n} catch (e) {\n  // Jika gagal parse, coba perbaiki JSON yang terpotong (truncated JSON)\n  try {\n    let fixedText = rawText;\n    // Tutup bracket array/object jika terpotong di akhir\n    if (!fixedText.endsWith(']') && !fixedText.endsWith('}')) {\n      const openBrackets = (fixedText.match(/\\[/g) || []).length;\n      const closeBrackets = (fixedText.match(/\\]/g) || []).length;\n      const openCurly = (fixedText.match(/\\{/g) || []).length;\n      const closeCurly = (fixedText.match(/\\}/g) || []).length;\n\n      // Hapus trailing comma jika ada di ujung potongan\n      fixedText = fixedText.replace(/,\\s*$/, '');\n\n      for (let i = 0; i < (openCurly - closeCurly); i++) fixedText += '}';\n      for (let i = 0; i < (openBrackets - closeBrackets); i++) fixedText += ']';\n    }\n    parsedData = JSON.parse(fixedText);\n  } catch (err) {\n    throw new Error(`Gagal memparsing JSON dari LLM. Output LLM tidak valid pada posisi karakter. Error: ${e.message}`);\n  }\n}\n\n// Pastikan output berbentuk Array\nif (!Array.isArray(parsedData)) {\n  parsedData = [parsedData];\n}\n\n// Mengembalikan data sebagai item n8n individual\nreturn parsedData.map(item => ({\n  json: {\n    ...item,\n    status: item.status || 'ACTIVE',\n    category: item.category || 'NILAI',\n  }\n}));"
+        },
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          1248,
+          1056
+        ],
+        "id": "f3e627b3-b343-4d56-818c-4ca7a19156a8",
+        "name": "Parse String to JSON1"
+      },
+      {
+        "parameters": {
+          "rule": {
+            "interval": [
+              {
+                "field": "minutes",
+                "minutesInterval": 30
+              }
+            ]
+          }
+        },
+        "type": "n8n-nodes-base.scheduleTrigger",
+        "typeVersion": 1.3,
+        "position": [
+          -816,
+          2064
+        ],
+        "id": "d8fc3265-5ed0-4edf-9e2b-ee667aea0f1a",
+        "name": "Schedule Trigger"
+      },
+      {
+        "parameters": {
+          "method": "POST",
+          "url": "http://postgrest:3000/rpc/get_unique_drive_file_ids",
+          "sendHeaders": true,
+          "headerParameters": {
+            "parameters": [
+              {
+                "name": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          },
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "{}",
+          "options": {}
+        },
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.5,
+        "position": [
+          -592,
+          2064
+        ],
+        "id": "d8077606-c460-4a85-9fc7-9c37f201bad1",
+        "name": "HTTP Request2"
+      },
+      {
+        "parameters": {
+          "method": "POST",
+          "url": "=http://postgrest:3000/rpc/delete_file_data",
+          "sendHeaders": true,
+          "headerParameters": {
+            "parameters": [
+              {
+                "name": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          },
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={\n  \"target_file_id\": \"{{ $json.drive_file_id }}\"\n}",
+          "options": {}
+        },
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.5,
+        "position": [
+          80,
+          2064
+        ],
+        "id": "246a34b5-d040-4452-b0b9-4425c8b1bc93",
+        "name": "HTTP Request3"
+      },
+      {
+        "parameters": {
+          "url": "=https://www.googleapis.com/drive/v3/files/{{ $json.drive_file_id }}?fields=id,name,trashed",
+          "authentication": "predefinedCredentialType",
+          "nodeCredentialType": "googleDriveOAuth2Api",
+          "options": {}
+        },
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.5,
+        "position": [
+          -368,
+          2064
+        ],
+        "id": "2da4df1f-d0a3-4a1d-aae1-f3b23adaaa99",
+        "name": "HTTP Request4",
+        "onError": "continueErrorOutput"
+      },
+      {
+        "parameters": {
+          "conditions": {
+            "options": {
+              "caseSensitive": true,
+              "leftValue": "",
+              "typeValidation": "strict",
+              "version": 3
+            },
+            "conditions": [
+              {
+                "id": "f266b4d2-717a-4bc3-91de-0035c15ac57a",
+                "leftValue": "={{ $json.trashed || $json.error !== undefined }}",
+                "rightValue": "",
+                "operator": {
+                  "type": "boolean",
+                  "operation": "true",
+                  "singleValue": true
+                }
+              }
+            ],
+            "combinator": "and"
+          },
+          "options": {}
+        },
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2.3,
+        "position": [
+          -144,
+          1984
+        ],
+        "id": "e4dab640-dba0-42d4-a707-a44863cd81c6",
+        "name": "If"
+      },
+      {
+        "parameters": {
+          "method": "POST",
+          "url": "=http://postgrest:3000/rpc/delete_file_data",
+          "sendHeaders": true,
+          "headerParameters": {
+            "parameters": [
+              {
+                "name": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          },
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={\n  \"target_file_id\": \"{{ $('Download file').first().json.id }}\"\n}",
+          "options": {}
+        },
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.5,
+        "position": [
+          1584,
+          1056
+        ],
+        "id": "15594e33-5b50-4f68-81a1-b00fec7e277a",
+        "name": "HTTP Request5",
+        "retryOnFail": true,
+        "maxTries": 3,
+        "waitBetweenTries": 2000,
+        "executeOnce": true
+      },
+      {
+        "parameters": {
+          "pollTimes": {
+            "item": [
+              {
+                "mode": "everyMinute"
+              }
+            ]
+          },
+          "triggerOn": "specificFolder",
+          "folderToWatch": {
+            "__rl": true,
+            "value": "18ky1RVyn48TrvB9bdzUGLcAXD-eRZXiE",
+            "mode": "list",
+            "cachedResultName": "Bahasa Indonesia",
+            "cachedResultUrl": "https://drive.google.com/drive/folders/18ky1RVyn48TrvB9bdzUGLcAXD-eRZXiE"
+          },
+          "event": "fileCreated",
+          "options": {}
+        },
+        "type": "n8n-nodes-base.googleDriveTrigger",
+        "typeVersion": 1,
+        "position": [
+          -592,
+          1488
+        ],
+        "id": "6f817958-9f5b-42e9-bab7-6d55a55e78fb",
+        "name": "Google Drive Trigger2",
+        "credentials": {
+          "googleDriveOAuth2Api": {
+            "id": "FFYn2ZFW4Cf80Xoa",
+            "name": "Google Drive account"
+          }
+        }
+      },
+      {
+        "parameters": {
+          "jsCode": "const file = items[0].json;\nconst fileId = file.id;\nconst modifiedTime = file.modifiedTime || file.modified_time || null;\nconst md5 = (file.md5Checksum || file.md5_checksum || '');\n\nif (!fileId) {\n  throw new Error('drive file id kosong');\n}\n\nconst rows = await this.helpers.httpRequest({\n  method: 'GET',\n  url: `http://postgrest:3000/file_ingest_log?drive_file_id=eq.${encodeURIComponent(fileId)}&select=drive_file_id,modified_time,md5_checksum`,\n  json: true,\n});\n\nconst prev = Array.isArray(rows) ? rows[0] : null;\nif (prev) {\n  const sameTime = prev.modified_time && modifiedTime && new Date(prev.modified_time).getTime() === new Date(modifiedTime).getTime();\n  const sameHash = prev.md5_checksum && md5 && prev.md5_checksum === md5;\n  if (sameTime || sameHash) {\n    return []; // skip: tidak ada perubahan\n  }\n}\n\nreturn items;"
+        },
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          -144,
+          1296
+        ],
+        "id": "skip-unchanged-001",
+        "name": "Skip If Unchanged"
+      },
+      {
+        "parameters": {
+          "method": "POST",
+          "url": "=http://postgrest:3000/rpc/delete_file_data",
+          "sendHeaders": true,
+          "headerParameters": {
+            "parameters": [
+              {
+                "name": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          },
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={\n  \"target_file_id\": \"{{ $('Download file').item.json.id }}\"\n}",
+          "options": {}
+        },
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.5,
+        "position": [
+          304,
+          1552
+        ],
+        "id": "delete-pdf-001",
+        "name": "Delete Before PDF Embed",
+        "retryOnFail": true,
+        "maxTries": 3,
+        "waitBetweenTries": 2000,
+        "executeOnce": true
+      },
+      {
+        "parameters": {
+          "jsCode": "const src = $('Download file').first();\nreturn [{\n  json: {\n    ...src.json,\n    category: 'MATERI',\n    source_file: src.json.name,\n    drive_file_id: src.json.id,\n  },\n  binary: src.binary,\n}];"
+        },
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          528,
+          1552
+        ],
+        "id": "restore-pdf-001",
+        "name": "Restore PDF Binary"
+      },
+      {
+        "parameters": {
+          "method": "POST",
+          "url": "http://postgrest:3000/file_ingest_log",
+          "sendHeaders": true,
+          "headerParameters": {
+            "parameters": [
+              {
+                "name": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "name": "Prefer",
+                "value": "resolution=merge-duplicates,return=minimal"
+              }
+            ]
+          },
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={\n  \"drive_file_id\": \"{{ $('Download file').first().json.id }}\",\n  \"file_name\": \"{{ $('Download file').first().json.name }}\",\n  \"modified_time\": \"{{ $('Download file').first().json.modifiedTime }}\",\n  \"md5_checksum\": \"{{ $('Download file').first().json.md5Checksum || '' }}\",\n  \"last_ingested_at\": \"{{ $now.toISO() }}\"\n}",
+          "options": {}
+        },
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.5,
+        "position": [
+          2032,
+          1056
+        ],
+        "id": "mark-ingest-001",
+        "name": "Mark Ingest Log",
+        "retryOnFail": true,
+        "maxTries": 3,
+        "waitBetweenTries": 2000,
+        "executeOnce": true
+      },
+      {
+        "parameters": {
+          "method": "POST",
+          "url": "http://postgrest:3000/file_ingest_log",
+          "sendHeaders": true,
+          "headerParameters": {
+            "parameters": [
+              {
+                "name": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "name": "Prefer",
+                "value": "resolution=merge-duplicates,return=minimal"
+              }
+            ]
+          },
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={\n  \"drive_file_id\": \"{{ $('Download file').first().json.id }}\",\n  \"file_name\": \"{{ $('Download file').first().json.name }}\",\n  \"modified_time\": \"{{ $('Download file').first().json.modifiedTime }}\",\n  \"md5_checksum\": \"{{ $('Download file').first().json.md5Checksum || '' }}\",\n  \"last_ingested_at\": \"{{ $now.toISO() }}\"\n}",
+          "options": {}
+        },
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.5,
+        "position": [
+          1248,
+          1552
+        ],
+        "id": "mark-ingest-pdf-001",
+        "name": "Mark Ingest Log PDF",
+        "retryOnFail": true,
+        "maxTries": 3,
+        "waitBetweenTries": 2000,
+        "executeOnce": true
+      },
+      {
+        "parameters": {
+          "binaryPropertyName": "data",
+          "options": {
+            "delimiter": ",",
+            "encoding": "utf-8",
+            "headerRow": true,
+            "includeEmptyCells": true
+          }
+        },
+        "type": "n8n-nodes-base.extractFromFile",
+        "typeVersion": 1,
+        "position": [
+          304,
+          1280
+        ],
+        "id": "extract-csv-001",
+        "name": "Extract CSV"
+      },
+      {
+        "parameters": {
+          "jsCode": "return items.map((item) => {\n  const clean = {};\n  for (const [key, value] of Object.entries(item.json)) {\n    clean[key.replace(/^\\uFEFF/, '').trim()] = value;\n  }\n  clean._sheetName = 'CSV';\n  return { json: clean, pairedItem: item.pairedItem };\n});"
+        },
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          528,
+          1280
+        ],
+        "id": "normalize-csv-headers-001",
+        "name": "Normalize CSV Headers"
+      },
+      {
+        "parameters": {
+          "jsCode": "const ALIAS = {\n  student: 'student', nama: 'student', 'nama siswa': 'student', nama_siswa: 'student',\n  namasiswa: 'student', siswa: 'student', name: 'student', participant: 'student',\n  subject: 'subject', mapel: 'subject', 'mata pelajaran': 'subject', mata_pelajaran: 'subject',\n  matapelajaran: 'subject', pelajaran: 'subject',\n  score: 'score', skor: 'score', nilai: 'score', 'nilai siswa': 'score', nilai_siswa: 'score',\n  poin: 'score', point: 'score',\n  meeting: 'meeting', pertemuan: 'meeting', 'pertemuan ke': 'meeting', pertemuan_ke: 'meeting',\n  sesi: 'meeting', session: 'meeting',\n  class: 'class', kelas: 'class', tingkat: 'class', grade: 'class',\n  topic: 'topic', materi: 'topic', topik: 'topic', bab: 'topic',\n  tutor: 'tutor', pengampu: 'tutor', guru: 'tutor', pengajar: 'tutor', teacher: 'tutor',\n  group: 'group', kelompok: 'group', 'kelompok belajar': 'group', kelompok_belajar: 'group',\n  rombongan: 'group',\n  date: 'date', tanggal: 'date', tgl: 'date', hari: 'date',\n  predicate: 'predicate', predikat: 'predicate',\n  note: 'note', catatan: 'note', keterangan: 'note', remark: 'note', remarks: 'note',\n  sheet: 'sheet', _sheetname: 'sheet', sheetname: 'sheet', 'nama sheet': 'sheet',\n  attendance: 'attendance', kehadiran: 'attendance', hadir: 'attendance',\n  'status kehadiran': 'attendance', status_kehadiran: 'attendance', absen: 'attendance',\n  presence: 'attendance',\n};\n\nfunction normalizeKey(key) {\n  return String(key || '')\n    .replace(/^\\uFEFF/, '')\n    .trim()\n    .toLowerCase()\n    .replace(/[\\s_]+/g, ' ');\n}\n\nfunction toNumberMaybe(value) {\n  if (typeof value === 'number') return value;\n  if (typeof value !== 'string') return value;\n  const cleaned = value.trim().replace(',', '.');\n  if (!cleaned || /[^0-9.+-]/.test(cleaned)) return value;\n  const n = Number(cleaned);\n  return Number.isFinite(n) ? n : value;\n}\n\nfunction normalizeMetadata(meta, category) {\n  const out = {};\n  const extras = {};\n  for (const [rawKey, rawVal] of Object.entries(meta || {})) {\n    const alias = normalizeKey(rawKey);\n    const canon = ALIAS[alias];\n    if (!canon) {\n      extras[alias.replace(/\\s+/g, '_')] = rawVal;\n      continue;\n    }\n    if (out[canon] === undefined || out[canon] === null || out[canon] === '') {\n      out[canon] = rawVal;\n    }\n  }\n\n  if (out.score !== undefined) out.score = toNumberMaybe(out.score);\n  if (out.meeting !== undefined) out.meeting = toNumberMaybe(out.meeting);\n\n  return { ...out, ...extras, _normalized: true, _category: category || null };\n}\n\nreturn items.map((item) => {\n  const category = item.json.category || 'NILAI';\n  const metadata = normalizeMetadata(item.json.metadata || {}, category);\n  return {\n    json: {\n      ...item.json,\n      category,\n      status: item.json.status || 'ACTIVE',\n      metadata,\n    },\n    pairedItem: item.pairedItem,\n  };\n});"
+        },
+        "id": "normalize-meta-001",
+        "name": "Normalize Metadata Keys",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          1360,
+          1056
+        ]
+      },
+      {
+        "parameters": {
+          "method": "POST",
+          "url": "http://postgrest:3000/rpc/sync_bimbel_from_data_sekolah",
+          "sendHeaders": true,
+          "headerParameters": {
+            "parameters": [
+              {
+                "name": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          },
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={\n  \"p_drive_file_id\": \"{{ $('Download file').first().json.id }}\"\n}",
+          "options": {}
+        },
+        "id": "sync-bimbel-001",
+        "name": "Sync Bimbel",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.5,
+        "position": [
+          2144,
+          1056
+        ],
+        "executeOnce": true,
+        "retryOnFail": true,
+        "maxTries": 3,
+        "waitBetweenTries": 2000
+      }
+    ],
+    "connections": {
+      "Google Drive Trigger1": {
+        "main": [
+          [
+            {
+              "node": "Download file",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Download file": {
+        "main": [
+          [
+            {
+              "node": "Skip If Unchanged",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Switch": {
+        "main": [
+          [
+            {
+              "node": "Extract All Sheets",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Extract CSV",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Delete Before PDF Embed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Basic LLM Chain1": {
+        "main": [
+          [
+            {
+              "node": "Parse String to JSON1",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Google Gemini Chat Model1": {
+        "ai_languageModel": [
+          [
+            {
+              "node": "Basic LLM Chain1",
+              "type": "ai_languageModel",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Aggregate1": {
+        "main": [
+          [
+            {
+              "node": "Basic LLM Chain1",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Default Data Loader1": {
+        "ai_document": [
+          [
+            {
+              "node": "Postgres PGVector Store1",
+              "type": "ai_document",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Embeddings Google Gemini1": {
+        "ai_embedding": [
+          [
+            {
+              "node": "Postgres PGVector Store1",
+              "type": "ai_embedding",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Recursive Character Text Splitter1": {
+        "ai_textSplitter": [
+          [
+            {
+              "node": "Default Data Loader1",
+              "type": "ai_textSplitter",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Parse String to JSON1": {
+        "main": [
+          [
+            {
+              "node": "Normalize Metadata Keys",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Schedule Trigger": {
+        "main": [
+          [
+            {
+              "node": "HTTP Request2",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "HTTP Request2": {
+        "main": [
+          [
+            {
+              "node": "HTTP Request4",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "HTTP Request4": {
+        "main": [
+          [
+            {
+              "node": "If",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "HTTP Request3",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "If": {
+        "main": [
+          [
+            {
+              "node": "HTTP Request3",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "HTTP Request5": {
+        "main": [
+          [
+            {
+              "node": "HTTP Request",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Google Drive Trigger2": {
+        "main": [
+          [
+            {
+              "node": "Download file",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Skip If Unchanged": {
+        "main": [
+          [
+            {
+              "node": "Switch",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Extract All Sheets": {
+        "main": [
+          [
+            {
+              "node": "Aggregate1",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Delete Before PDF Embed": {
+        "main": [
+          [
+            {
+              "node": "Restore PDF Binary",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Restore PDF Binary": {
+        "main": [
+          [
+            {
+              "node": "Postgres PGVector Store1",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "HTTP Request": {
+        "main": [
+          [
+            {
+              "node": "Mark Ingest Log",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Postgres PGVector Store1": {
+        "main": [
+          [
+            {
+              "node": "Mark Ingest Log PDF",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Extract CSV": {
+        "main": [
+          [
+            {
+              "node": "Normalize CSV Headers",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Normalize CSV Headers": {
+        "main": [
+          [
+            {
+              "node": "Aggregate1",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Normalize Metadata Keys": {
+        "main": [
+          [
+            {
+              "node": "HTTP Request5",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Mark Ingest Log": {
+        "main": [
+          [
+            {
+              "node": "Sync Bimbel",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "binaryMode": "separate",
+      "availableInMCP": false
+    },
+    "staticData": null,
+    "meta": null,
+    "nodeGroups": [],
+    "pinData": {},
+    "versionId": "4c85ffa4-fee5-476f-a194-9719a6da643f",
+    "activeVersionId": null,
+    "versionCounter": 11,
+    "triggerCount": 0,
+    "sourceWorkflowId": null,
+    "tags": [],
+    "shared": [
+      {
+        "updatedAt": "2026-08-13T14:58:51.468Z",
+        "createdAt": "2026-08-13T14:58:51.468Z",
+        "role": "workflow:owner",
+        "workflowId": "auxEY3CyRSRm8Ody",
+        "projectId": "zrfSiaM3zrbmwPM5",
+        "project": {
+          "updatedAt": "2026-08-13T13:54:19.073Z",
+          "createdAt": "2026-08-13T13:41:22.407Z",
+          "id": "zrfSiaM3zrbmwPM5",
+          "name": "Nur Rohman <nur.rohman@bening-semesta.com>",
+          "type": "personal",
+          "icon": null,
+          "description": null,
+          "customTelemetryTags": [],
+          "creatorId": "69685929-1945-48fc-a83b-0151b071a636"
+        }
+      }
+    ],
+    "versionMetadata": {
+      "name": null,
+      "description": null
+    }
+  }
+]

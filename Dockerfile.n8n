@@ -1,0 +1,14 @@
+FROM docker.n8n.io/n8nio/n8n:2.34.5
+
+USER root
+
+# Code node "Extract All Sheets" memerlukan SheetJS. Instal terpisah karena
+# package.json n8n menggunakan protocol pnpm "catalog:" yang tidak dipahami npm.
+RUN mkdir -p /opt/n8n-external \
+    && cd /opt/n8n-external \
+    && npm init -y \
+    && npm install xlsx --omit=dev --no-audit --no-fund \
+    && ln -s /opt/n8n-external/node_modules/xlsx \
+      /usr/local/lib/node_modules/n8n/node_modules/xlsx
+
+USER node
