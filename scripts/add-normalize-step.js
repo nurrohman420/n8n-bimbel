@@ -21,6 +21,8 @@ const normalizeCode = `const ALIAS = {
   poin: 'score', point: 'score',
   meeting: 'meeting', pertemuan: 'meeting', 'pertemuan ke': 'meeting', pertemuan_ke: 'meeting',
   sesi: 'meeting', session: 'meeting',
+  pengerjaan: 'pengerjaan', 'pengerjaan ke': 'pengerjaan', pengerjaan_ke: 'pengerjaan',
+  percobaan: 'pengerjaan', attempt: 'pengerjaan', attempts: 'pengerjaan',
   class: 'class', kelas: 'class', tingkat: 'class', grade: 'class',
   topic: 'topic', materi: 'topic', topik: 'topic', bab: 'topic',
   tutor: 'tutor', pengampu: 'tutor', guru: 'tutor', pengajar: 'tutor', teacher: 'tutor',
@@ -69,6 +71,7 @@ function normalizeMetadata(meta, category) {
 
   if (out.score !== undefined) out.score = toNumberMaybe(out.score);
   if (out.meeting !== undefined) out.meeting = toNumberMaybe(out.meeting);
+  if (out.pengerjaan !== undefined) out.pengerjaan = toNumberMaybe(out.pengerjaan);
 
   return { ...out, ...extras, _normalized: true, _category: category || null };
 }

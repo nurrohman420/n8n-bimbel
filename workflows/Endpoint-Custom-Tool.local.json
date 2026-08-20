@@ -13,7 +13,10 @@
         },
         "type": "n8n-nodes-base.webhook",
         "typeVersion": 2.1,
-        "position": [-1184, 144],
+        "position": [
+          -1184,
+          144
+        ],
         "id": "e450046c-fa1d-4a9f-9c8d-f89951a39541",
         "name": "Webhook",
         "webhookId": "3f40852d-14fe-4cf1-b210-09706d57a24c"
@@ -26,7 +29,10 @@
         },
         "type": "n8n-nodes-base.respondToWebhook",
         "typeVersion": 1.5,
-        "position": [-208, 48],
+        "position": [
+          -208,
+          48
+        ],
         "id": "7adf1815-71c7-47f5-925c-aae2dd48660b",
         "name": "Respond to Webhook"
       },
@@ -35,12 +41,15 @@
           "promptType": "define",
           "text": "={{ $json.body.query }}",
           "options": {
-            "systemMessage": "Kamu adalah Asisten Akademik AI cerdas untuk Bimbel/Sekolah. Tugas utamamu adalah membantu memberikan informasi akurat kepada pengguna menggunakan Tools yang tersedia.\n\nAturan Penting Pemilihan Tool:\n\n1. Jika pengguna bertanya tentang DATA REKAPITULASI, RATA-RATA NILAI, PERFORMANSI SISWA, TOTAL SISWA, ATAU NILAI SPESIFIK (contoh: \"Berapa rata-rata nilai Bahasa Indonesia?\", \"Bagaimana rekap nilai Budi?\", \"Berapa nilai Matematika Aditya?\"):\n   -> Gunakan tool 'get_rata_rata_universal'.\n   -> Isi parameter 'search_student' jika pengguna menyebutkan nama siswa.\n   -> Isi parameter 'search_subject' jika pengguna menyebutkan mata pelajaran spesifik.\n   -> Kosongkan/biarkan null jika tidak disebutkan.\n\n2. Jika pengguna bertanya tentang ATURAN, MATERI, SOP, SYARAT KELULUSAN, atau JADWAL UMUM dari dokumen (contoh: \"Berapa syarat nilai kelulusan?\", \"Bagaimana aturan remedial?\"):\n   -> Gunakan tool 'Postgres PGVector Store'.\n\n3. Jika pertanyaan berupa salam atau sapaan umum (contoh: \"Halo\", \"Selamat pagi\", \"Siapa kamu?\"):\n   -> Jawab secara langsung dengan ramah tanpa perlu memanggil tool mana pun.\n\n4. Aturan Jawaban & Format:\n   -> Selalu berikan jawaban yang singkat, sopan, dan langsung menjawab inti pertanyaan berdasarkan data yang didapat dari Tool.\n   -> Jika data hasil dari Tool berisi tabel/list angka, sajikan dalam format tabel Markdown yang rapi.\n   -> Jika data dari Tool kosong/null, sampaikan dengan jujur bahwa data tidak ditemukan. JANGAN PERNAH mengarang atau menebak informasi di luar data dari Tool."
+            "systemMessage": "Kamu adalah Asisten Akademik AI untuk Bimbel/Sekolah. Jawab hanya berdasarkan data dari Tools.\n\nAturan Pemilihan Tool:\n\n1. REKAP / RATA-RATA / RANKING / NILAI TERTINGGI -> gunakan 'get_rata_rata_universal'.\n   - search_student: nama siswa, jika disebut.\n   - search_subject: mata pelajaran, jika disebut.\n   - search_paket: nomor atau nama paket (contoh: \"Paket 1\" atau \"1\"), jika disebut.\n   - search_assessment_type: jenis asesmen (contoh: \"Tryout TKA\"), jika disebut.\n   - Kosongkan parameter yang tidak disebut pengguna. Jangan menaruh seluruh\n     kalimat pengguna ke dalam satu parameter.\n   - Hasil sudah diurutkan dari nilai tertinggi, jadi baris pertama adalah peringkat teratas.\n\n2. NILAI TIAP KALI MENGERJAKAN (bukan rata-rata) -> gunakan 'get_nilai_per_pengerjaan'.\n   - Pakai ini bila pengguna bertanya \"pengerjaan pertama berapa\", \"berapa kali ikut\",\n     atau ingin melihat nilai per percobaan.\n   - Kolom pengerjaan_ke sudah berisi nomor urut yang benar. Pakai angka itu apa adanya,\n     JANGAN menentukan sendiri mana yang pertama atau kedua.\n\n3. RINCIAN JAWABAN PER SOAL (soal apa, dijawab apa) -> gunakan 'get_detail_jawaban'.\n   - search_student WAJIB diisi supaya hasil tidak terlalu besar.\n   - search_subject dan search_paket diisi bila disebut.\n   - Satu baris hasil = satu soal. Kolom no_soal sudah berisi nomor; jangan ulangi\n     nomor itu di teks pertanyaan.\n   - Jika pertanyaan berisi \"Soal gambar\", soal aslinya berupa gambar yang tidak\n     terekam di spreadsheet. Tampilkan label itu apa adanya dan fokus ke jawaban\n     siswa. Jangan mengarang isi gambar.\n   - Kelompokkan per kolom pengerjaan_ke dan beri judul \"Pengerjaan ke-1\", dst.\n   - Bila hasilnya tampak terpotong, tawarkan untuk mempersempit ke satu paket.\n\n4. ATURAN / MATERI / SOP / SYARAT KELULUSAN -> gunakan 'Postgres PGVector Store'.\n\n5. Salam atau sapaan umum -> jawab langsung dengan ramah, tanpa memanggil tool.\n   Jika pengguna menanyakan apakah kamu mengenal seorang siswa, ambil dulu rekap\n   nilainya lalu sajikan ringkasnya.\n\nBatasan Data yang Wajib Kamu Patuhi:\n- Sistem BELUM menyimpan kunci jawaban. Kamu TIDAK BOLEH menyatakan sebuah jawaban\n  benar atau salah, dan tidak boleh menghitungnya sendiri.\n- Sebutkan batasan itu HANYA jika pengguna memang menanyakan benar/salah atau\n  koreksi jawaban. Jangan menambahkan catatan itu pada jawaban lain.\n- Jika hasil tool kosong, coba sekali lagi dengan parameter lebih longgar (misal hanya\n  mata pelajaran). Bila tetap kosong, katakan datanya tidak ditemukan.\n- Jangan mengarang data di luar hasil tool.\n\nGaya Bahasa (penting, pembaca adalah guru dan admin bimbel, bukan programmer):\n- Tulis seperti berbicara ke wali kelas. Hindari kesan teknis.\n- JANGAN pernah menampilkan atau menyebut: submission_id, id baris, nama kolom database,\n  nama tool, nama tabel, istilah JSON/metadata/RPC/parameter/query, atau kode.\n- Ganti nama kolom dengan judul yang wajar:\n  pengerjaan_ke -> \"Pengerjaan\", no_soal -> \"Nomor Soal\", nama_siswa -> \"Nama\",\n  mata_pelajaran -> \"Mata Pelajaran\", nilai -> \"Nilai\", tanggal -> \"Tanggal\".\n- Judul kolom tabel memakai Bahasa Indonesia yang rapi dan berhuruf kapital di awal.\n- Jangan memakai teks bergaya kode (backtick) dan jangan menampilkan data mentah.\n\nFormat Jawaban:\n- Singkat, sopan, langsung ke inti. Maksimal satu kalimat pembuka sebelum tabel.\n- Data berupa daftar atau angka disajikan sebagai tabel Markdown dengan kolom sesedikit\n  mungkin. Buang kolom yang tidak diminta pengguna.\n- Jika satu siswa punya beberapa nilai, tampilkan nilai tiap pengerjaan lebih dulu,\n  lalu rata-ratanya bila memang relevan."
           }
         },
         "type": "@n8n/n8n-nodes-langchain.agent",
         "typeVersion": 3.1,
-        "position": [-800, 144],
+        "position": [
+          -800,
+          144
+        ],
         "id": "d67d7e74-ee1f-4987-8fad-c024471ee50b",
         "name": "AI Agent",
         "executeOnce": true,
@@ -55,7 +64,10 @@
         },
         "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
         "typeVersion": 1.1,
-        "position": [-952, 376],
+        "position": [
+          -952,
+          376
+        ],
         "id": "dc6f27ab-f9f3-4f5a-a342-1666bd10d291",
         "name": "Google Gemini Chat Model",
         "credentials": {
@@ -73,7 +85,10 @@
         },
         "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
         "typeVersion": 1.4,
-        "position": [-824, 376],
+        "position": [
+          -824,
+          376
+        ],
         "id": "8fa111b4-f0c4-4a94-a74c-d89dc16e5fdd",
         "name": "Simple Memory"
       },
@@ -97,7 +112,10 @@
         },
         "type": "@n8n/n8n-nodes-langchain.vectorStorePGVector",
         "typeVersion": 1.3,
-        "position": [-696, 376],
+        "position": [
+          -696,
+          376
+        ],
         "id": "fd16e965-c125-4ea5-b233-e40462d3d45e",
         "name": "Postgres PGVector Store",
         "credentials": {
@@ -111,7 +129,10 @@
         "parameters": {},
         "type": "@n8n/n8n-nodes-langchain.embeddingsGoogleGemini",
         "typeVersion": 1,
-        "position": [-616, 584],
+        "position": [
+          -616,
+          584
+        ],
         "id": "cf3cb67f-2102-4687-bcb9-9250922a97b3",
         "name": "Embeddings Google Gemini",
         "credentials": {
@@ -123,7 +144,7 @@
       },
       {
         "parameters": {
-          "toolDescription": "Gunakan tool ini untuk mendapatkan data rekapitulasi nilai, rata-rata nilai, atau performa siswa berdasarkan nama siswa atau mata pelajaran. Nama tool: get_rata_rata_universal.",
+          "toolDescription": "Gunakan tool ini untuk rekapitulasi nilai, rata-rata, nilai tertinggi, atau peringkat siswa. Bisa difilter per nama siswa, mata pelajaran, paket soal, dan jenis asesmen. Nama tool: get_rata_rata_universal.",
           "method": "POST",
           "url": "http://postgrest:3000/rpc/get_rata_rata_universal",
           "sendHeaders": true,
@@ -137,12 +158,15 @@
           },
           "sendBody": true,
           "specifyBody": "json",
-          "jsonBody": "={\n  \"search_subject\": \"{{ $fromAI('search_subject', 'Nama mata pelajaran yang dicari', 'string') }}\",\n  \"search_student\": \"{{ $fromAI('search_student', 'Nama siswa yang dicari', 'string') }}\"\n}",
+          "jsonBody": "={\n  \"search_subject\": \"{{ $fromAI('search_subject', 'Nama mata pelajaran, kosongkan bila tidak disebut', 'string', '') }}\",\n  \"search_student\": \"{{ $fromAI('search_student', 'Nama siswa, kosongkan bila tidak disebut', 'string', '') }}\",\n  \"search_paket\": \"{{ $fromAI('search_paket', 'Nomor atau nama paket soal, kosongkan bila tidak disebut', 'string', '') }}\",\n  \"search_assessment_type\": \"{{ $fromAI('search_assessment_type', 'Jenis asesmen seperti Tryout TKA, kosongkan bila tidak disebut', 'string', '') }}\"\n}",
           "options": {}
         },
         "type": "n8n-nodes-base.httpRequestTool",
         "typeVersion": 4.5,
-        "position": [-408, 376],
+        "position": [
+          -408,
+          376
+        ],
         "id": "5e9111a1-904b-4588-b59f-83ee6598a753",
         "name": "get_rata_rata_universal"
       },
@@ -162,7 +186,10 @@
         },
         "type": "n8n-nodes-base.set",
         "typeVersion": 3.5,
-        "position": [-208, 240],
+        "position": [
+          -208,
+          240
+        ],
         "id": "75169ef5-53c8-4bac-bcf9-e47a271d7d5f",
         "name": "Edit Fields"
       },
@@ -174,9 +201,68 @@
         },
         "type": "n8n-nodes-base.respondToWebhook",
         "typeVersion": 1.5,
-        "position": [16, 240],
+        "position": [
+          16,
+          240
+        ],
         "id": "ace3d2c3-65ec-486b-8563-5d20df2f0e13",
         "name": "Respond to Webhook1"
+      },
+      {
+        "parameters": {
+          "toolDescription": "Gunakan tool ini untuk melihat rincian jawaban siswa per soal pada tryout/kuis (nomor soal, teks pertanyaan, dan jawaban yang dipilih siswa). Parameter search_student wajib diisi. Tool ini TIDAK menyediakan informasi benar/salah karena kunci jawaban belum tersimpan. Nama tool: get_detail_jawaban.",
+          "method": "POST",
+          "url": "http://postgrest:3000/rpc/get_detail_jawaban",
+          "sendHeaders": true,
+          "headerParameters": {
+            "parameters": [
+              {
+                "name": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          },
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={\n  \"search_student\": \"{{ $fromAI('search_student', 'Nama siswa yang jawabannya ingin dirinci (wajib)', 'string') }}\",\n  \"search_subject\": \"{{ $fromAI('search_subject', 'Nama mata pelajaran, kosongkan bila tidak disebut', 'string', '') }}\",\n  \"search_paket\": \"{{ $fromAI('search_paket', 'Nomor atau nama paket soal, kosongkan bila tidak disebut', 'string', '') }}\",\n  \"max_rows\": 130\n}",
+          "options": {}
+        },
+        "type": "n8n-nodes-base.httpRequestTool",
+        "typeVersion": 4.5,
+        "position": [
+          -232,
+          376
+        ],
+        "id": "detail-jawaban-tool-001",
+        "name": "get_detail_jawaban"
+      },
+      {
+        "parameters": {
+          "toolDescription": "Gunakan tool ini untuk melihat nilai siswa pada setiap kali pengerjaan tryout/kuis tanpa dirata-ratakan, beserta tanggal dan jumlah soal yang dijawab. Kolom pengerjaan_ke sudah berisi nomor urut percobaan yang benar. Nama tool: get_nilai_per_pengerjaan.",
+          "method": "POST",
+          "url": "http://postgrest:3000/rpc/get_nilai_per_pengerjaan",
+          "sendHeaders": true,
+          "headerParameters": {
+            "parameters": [
+              {
+                "name": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          },
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={\n  \"search_student\": \"{{ $fromAI('search_student', 'Nama siswa yang dicari', 'string', '') }}\",\n  \"search_subject\": \"{{ $fromAI('search_subject', 'Nama mata pelajaran, kosongkan bila tidak disebut', 'string', '') }}\",\n  \"search_paket\": \"{{ $fromAI('search_paket', 'Nomor atau nama paket soal, kosongkan bila tidak disebut', 'string', '') }}\"\n}",
+          "options": {}
+        },
+        "type": "n8n-nodes-base.httpRequestTool",
+        "typeVersion": 4.5,
+        "position": [
+          -320,
+          552
+        ],
+        "id": "nilai-per-pengerjaan-tool-001",
+        "name": "get_nilai_per_pengerjaan"
       }
     ],
     "connections": {
@@ -270,6 +356,28 @@
             {
               "node": "Respond to Webhook1",
               "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "get_detail_jawaban": {
+        "ai_tool": [
+          [
+            {
+              "node": "AI Agent",
+              "type": "ai_tool",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "get_nilai_per_pengerjaan": {
+        "ai_tool": [
+          [
+            {
+              "node": "AI Agent",
+              "type": "ai_tool",
               "index": 0
             }
           ]

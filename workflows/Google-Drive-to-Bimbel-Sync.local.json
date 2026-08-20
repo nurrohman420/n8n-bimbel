@@ -194,7 +194,7 @@
           },
           "sendBody": true,
           "specifyBody": "json",
-          "jsonBody": "={{ $('Normalize Metadata Keys').item.json }}",
+          "jsonBody": "={{ ({ category: $json.category, source_file: $json.source_file, drive_file_id: $json.drive_file_id, status: $json.status, metadata: $json.metadata }) }}",
           "options": {}
         },
         "type": "n8n-nodes-base.httpRequest",
@@ -213,7 +213,7 @@
       {
         "parameters": {
           "promptType": "define",
-          "text": "=Tugasmu adalah menstandarkan SELURUH list data dari Excel ke dalam format ARRAY dari objek JSON baku.\n\nDATA INPUT EXCEL (bisa multi-sheet; tiap baris punya field _sheetName bila ada):\n{{ JSON.stringify($json.data) }}\n\nATURAN TAMBAHAN SHEET:\n- Sertakan nama sheet ke metadata.sheet bila field _sheetName ada.\n\nATURAN PEMETAAN DINAMIS:\n1. Ambil SELURUH kolom/field yang ada pada input data Excel tanpa ada satu pun yang terbuang/dihapus.\n2. Petakan nama kolom ke dalam key bahasa Inggris lowercase standar jika ada (misal: \"Mapel\" -> \"subject\", \"Nama Siswa\" -> \"student\", \"Skor\" -> \"score\", \"Pertemuan\" -> \"meeting\", \"Kelas\" -> \"class\", \"Materi\" -> \"topic\", \"Pengampu/Tutor\" -> \"tutor\", \"Kelompok Belajar\" -> \"group\", \"Tanggal\" -> \"date\", \"Predikat\" -> \"predicate\", \"Catatan\" -> \"note\").\n3. Jika ada kolom LAIN yang tidak disebutkan di atas (misal: \"Kehadiran\", \"No Telepon\", \"Nomor Induk\", dll.), TETAP sertakan kolom tersebut ke dalam objek \"metadata\" dengan nama key lowercase sesuai nama kolom aslinya.\n4. Kebersihan Data:\n   - Ubah tanggal serial Excel (seperti 46238) menjadi format YYYY-MM-DD.\n   - Hapus spasi berlebih (trim) pada teks.\n   - Angka nilai/skor harus berupa integer/number bersih.\n\nSTRUKTUR HASIL KELUARAN (STRICT JSON ARRAY):\n[\n  {\n    \"category\": \"NILAI\",\n    \"source_file\": \"{{ $('Download file').first().json.name }}\",\n\"drive_file_id\": \"{{ $('Download file').first().json.id }}\",\n    \"metadata\": {\n      \"student\": \"...\",\n      \"subject\": \"...\",\n      \"score\": ...,\n      \"meeting\": ...,\n      \"class\": \"...\",\n      \"...kolom_lainnya...\": \"...\"\n    }\n  }\n]\n\nPENTING: Output HARUS berupa JSON Array murni tanpa teks pengantar, dan tanpa tanda markdown wrapper ```json.",
+          "text": "=Tugasmu adalah menstandarkan SELURUH list data dari Excel ke dalam format ARRAY dari objek JSON baku.\n\nDATA INPUT EXCEL (bisa multi-sheet; tiap baris punya field _sheetName bila ada):\n{{ JSON.stringify($json.data) }}\n\nATURAN NAMA FILE (jika kolom mapel/paket tidak ada di sheet):\n- Metadata subject/mapel, paket, assessment_type BOLEH diambil dari nama file source_file jika tidak ada di baris Excel.\n- Contoh file: \"Tryout TKA Matematika Paket 1 (Jawaban).xlsx\" -> subject=Matematika, paket=Paket 1, assessment_type=Tryout TKA.\n\nATURAN TAMBAHAN SHEET:\n- Sertakan nama sheet ke metadata.sheet bila field _sheetName ada.\n\nATURAN PEMETAAN DINAMIS:\n1. Ambil SELURUH kolom/field yang ada pada input data Excel tanpa ada satu pun yang terbuang/dihapus.\n2. Petakan nama kolom ke dalam key bahasa Inggris lowercase standar jika ada (misal: \"Mapel\" -> \"subject\", \"Nama Siswa\" -> \"student\", \"Skor\" -> \"score\", \"Pertemuan\" -> \"meeting\", \"Kelas\" -> \"class\", \"Materi\" -> \"topic\", \"Pengampu/Tutor\" -> \"tutor\", \"Kelompok Belajar\" -> \"group\", \"Tanggal\" -> \"date\", \"Predikat\" -> \"predicate\", \"Catatan\" -> \"note\").\n3. Jika ada kolom LAIN yang tidak disebutkan di atas (misal: \"Kehadiran\", \"No Telepon\", \"Nomor Induk\", dll.), TETAP sertakan kolom tersebut ke dalam objek \"metadata\" dengan nama key lowercase sesuai nama kolom aslinya.\n4. Kebersihan Data:\n   - Ubah tanggal serial Excel (seperti 46238) menjadi format YYYY-MM-DD.\n   - Hapus spasi berlebih (trim) pada teks.\n   - Angka nilai/skor harus berupa integer/number bersih.\n\nSTRUKTUR HASIL KELUARAN (STRICT JSON ARRAY):\n[\n  {\n    \"category\": \"NILAI\",\n    \"source_file\": \"{{ $('Download file').first().json.name }}\",\n\"drive_file_id\": \"{{ $('Download file').first().json.id }}\",\n    \"metadata\": {\n      \"student\": \"...\",\n      \"subject\": \"...\",\n      \"score\": ...,\n      \"meeting\": ...,\n      \"class\": \"...\",\n      \"...kolom_lainnya...\": \"...\"\n    }\n  }\n]\n\nPENTING: Output HARUS berupa JSON Array murni tanpa teks pengantar, dan tanpa tanda markdown wrapper ```json.",
           "batching": {}
         },
         "type": "@n8n/n8n-nodes-langchain.chainLlm",
@@ -353,7 +353,7 @@
       },
       {
         "parameters": {
-          "jsCode": "// Mengambil output teks mentah dari LLM Chain\nlet rawText = $input.first().json.text || $input.first().json.output || \"\";\n\n// 1. Bersihkan markdown code block & whitespace\nrawText = rawText.replace(/```json/gi, '').replace(/```/g, '').trim();\n\n// 2. Bersihkan karakter tak kasat mata / invalid control characters\nrawText = rawText.replace(/[\\u0000-\\u001F\\u007F-\\u009F]/g, \"\");\n\n// 3. Perbaiki trailing commas (misal: {\"a\": 1,})\nrawText = rawText.replace(/,\\s*([\\]}])/g, '$1');\n\nlet parsedData = [];\n\ntry {\n  parsedData = JSON.parse(rawText);\n} catch (e) {\n  // Jika gagal parse, coba perbaiki JSON yang terpotong (truncated JSON)\n  try {\n    let fixedText = rawText;\n    // Tutup bracket array/object jika terpotong di akhir\n    if (!fixedText.endsWith(']') && !fixedText.endsWith('}')) {\n      const openBrackets = (fixedText.match(/\\[/g) || []).length;\n      const closeBrackets = (fixedText.match(/\\]/g) || []).length;\n      const openCurly = (fixedText.match(/\\{/g) || []).length;\n      const closeCurly = (fixedText.match(/\\}/g) || []).length;\n\n      // Hapus trailing comma jika ada di ujung potongan\n      fixedText = fixedText.replace(/,\\s*$/, '');\n\n      for (let i = 0; i < (openCurly - closeCurly); i++) fixedText += '}';\n      for (let i = 0; i < (openBrackets - closeBrackets); i++) fixedText += ']';\n    }\n    parsedData = JSON.parse(fixedText);\n  } catch (err) {\n    throw new Error(`Gagal memparsing JSON dari LLM. Output LLM tidak valid pada posisi karakter. Error: ${e.message}`);\n  }\n}\n\n// Pastikan output berbentuk Array\nif (!Array.isArray(parsedData)) {\n  parsedData = [parsedData];\n}\n\n// Mengembalikan data sebagai item n8n individual\nreturn parsedData.map(item => ({\n  json: {\n    ...item,\n    status: item.status || 'ACTIVE',\n    category: item.category || 'NILAI',\n  }\n}));"
+          "jsCode": "// Mengambil output teks mentah dari LLM Chain\nlet rawText = $input.first().json.text || $input.first().json.output || '';\n\n// 1. Bersihkan markdown code block & whitespace\nrawText = rawText.replace(/```json/gi, '').replace(/```/g, '').trim();\n\n// 2. Bersihkan karakter tak kasat mata / invalid control characters\nrawText = rawText.replace(/[\\u0000-\\u001F\\u007F-\\u009F]/g, '');\n\n// 3. Perbaiki trailing commas (misal: {\"a\": 1,})\nrawText = rawText.replace(/,\\s*([\\]}])/g, '$1');\n\nif (rawText.length > 80000 || (/Form Responses|\"score\"\\s*:/i.test(rawText) && rawText.length > 20000)) {\n  throw new Error(\n    'Output LLM terlalu besar / mirip tryout Google Forms. File tryout harus lewat node Parse Form Response (bukan LLM). Import ulang workflow lalu pastikan alur: Extract All Sheets → Parse Form Response → Route Form Response → Normalize Metadata Keys.',\n  );\n}\n\nlet parsedData = [];\n\ntry {\n  parsedData = JSON.parse(rawText);\n} catch (e) {\n  try {\n    let fixedText = rawText;\n    if (!fixedText.endsWith(']') && !fixedText.endsWith('}')) {\n      const openBrackets = (fixedText.match(/\\[/g) || []).length;\n      const closeBrackets = (fixedText.match(/\\]/g) || []).length;\n      const openCurly = (fixedText.match(/\\{/g) || []).length;\n      const closeCurly = (fixedText.match(/\\}/g) || []).length;\n      fixedText = fixedText.replace(/,\\s*$/, '');\n      for (let i = 0; i < openCurly - closeCurly; i++) fixedText += '}';\n      for (let i = 0; i < openBrackets - closeBrackets; i++) fixedText += ']';\n    }\n    parsedData = JSON.parse(fixedText);\n  } catch (err) {\n    throw new Error(\n      'Gagal memparsing JSON dari LLM. Output LLM tidak valid pada posisi karakter. Error: '\n        + e.message\n        + '. Jika ini file tryout Google Forms, jangan lewat LLM — gunakan Parse Form Response.',\n    );\n  }\n}\n\nif (!Array.isArray(parsedData)) {\n  parsedData = [parsedData];\n}\n\nreturn parsedData.map((item) => ({\n  json: {\n    ...item,\n    status: item.status || 'ACTIVE',\n    category: item.category || 'NILAI',\n  },\n}));\n"
         },
         "type": "n8n-nodes-base.code",
         "typeVersion": 2,
@@ -491,34 +491,19 @@
       },
       {
         "parameters": {
-          "method": "POST",
-          "url": "=http://postgrest:3000/rpc/delete_file_data",
-          "sendHeaders": true,
-          "headerParameters": {
-            "parameters": [
-              {
-                "name": "Content-Type",
-                "value": "application/json"
-              }
-            ]
-          },
-          "sendBody": true,
-          "specifyBody": "json",
-          "jsonBody": "={\n  \"target_file_id\": \"{{ $('Download file').first().json.id }}\"\n}",
-          "options": {}
+          "jsCode": "const fileId = $('Download file').first().json.id;\nif (!fileId) {\n  throw new Error('drive file id kosong');\n}\n\nawait this.helpers.httpRequest({\n  method: 'POST',\n  url: 'http://postgrest:3000/rpc/delete_file_data',\n  headers: { 'Content-Type': 'application/json' },\n  body: { target_file_id: fileId },\n  json: true,\n});\n\n// Teruskan semua baris normalisasi ke node insert (jangan ganti dengan response RPC).\nreturn items;\n"
         },
-        "type": "n8n-nodes-base.httpRequest",
-        "typeVersion": 4.5,
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
         "position": [
           1584,
           1056
         ],
         "id": "15594e33-5b50-4f68-81a1-b00fec7e277a",
-        "name": "HTTP Request5",
+        "name": "Delete Before Insert",
         "retryOnFail": true,
         "maxTries": 3,
-        "waitBetweenTries": 2000,
-        "executeOnce": true
+        "waitBetweenTries": 2000
       },
       {
         "parameters": {
@@ -716,7 +701,7 @@
       },
       {
         "parameters": {
-          "jsCode": "const ALIAS = {\n  student: 'student', nama: 'student', 'nama siswa': 'student', nama_siswa: 'student',\n  namasiswa: 'student', siswa: 'student', name: 'student', participant: 'student',\n  subject: 'subject', mapel: 'subject', 'mata pelajaran': 'subject', mata_pelajaran: 'subject',\n  matapelajaran: 'subject', pelajaran: 'subject',\n  score: 'score', skor: 'score', nilai: 'score', 'nilai siswa': 'score', nilai_siswa: 'score',\n  poin: 'score', point: 'score',\n  meeting: 'meeting', pertemuan: 'meeting', 'pertemuan ke': 'meeting', pertemuan_ke: 'meeting',\n  sesi: 'meeting', session: 'meeting',\n  class: 'class', kelas: 'class', tingkat: 'class', grade: 'class',\n  topic: 'topic', materi: 'topic', topik: 'topic', bab: 'topic',\n  tutor: 'tutor', pengampu: 'tutor', guru: 'tutor', pengajar: 'tutor', teacher: 'tutor',\n  group: 'group', kelompok: 'group', 'kelompok belajar': 'group', kelompok_belajar: 'group',\n  rombongan: 'group',\n  date: 'date', tanggal: 'date', tgl: 'date', hari: 'date',\n  predicate: 'predicate', predikat: 'predicate',\n  note: 'note', catatan: 'note', keterangan: 'note', remark: 'note', remarks: 'note',\n  sheet: 'sheet', _sheetname: 'sheet', sheetname: 'sheet', 'nama sheet': 'sheet',\n  attendance: 'attendance', kehadiran: 'attendance', hadir: 'attendance',\n  'status kehadiran': 'attendance', status_kehadiran: 'attendance', absen: 'attendance',\n  presence: 'attendance',\n};\n\nfunction normalizeKey(key) {\n  return String(key || '')\n    .replace(/^\\uFEFF/, '')\n    .trim()\n    .toLowerCase()\n    .replace(/[\\s_]+/g, ' ');\n}\n\nfunction toNumberMaybe(value) {\n  if (typeof value === 'number') return value;\n  if (typeof value !== 'string') return value;\n  const cleaned = value.trim().replace(',', '.');\n  if (!cleaned || /[^0-9.+-]/.test(cleaned)) return value;\n  const n = Number(cleaned);\n  return Number.isFinite(n) ? n : value;\n}\n\nfunction normalizeMetadata(meta, category) {\n  const out = {};\n  const extras = {};\n  for (const [rawKey, rawVal] of Object.entries(meta || {})) {\n    const alias = normalizeKey(rawKey);\n    const canon = ALIAS[alias];\n    if (!canon) {\n      extras[alias.replace(/\\s+/g, '_')] = rawVal;\n      continue;\n    }\n    if (out[canon] === undefined || out[canon] === null || out[canon] === '') {\n      out[canon] = rawVal;\n    }\n  }\n\n  if (out.score !== undefined) out.score = toNumberMaybe(out.score);\n  if (out.meeting !== undefined) out.meeting = toNumberMaybe(out.meeting);\n\n  return { ...out, ...extras, _normalized: true, _category: category || null };\n}\n\nreturn items.map((item) => {\n  const category = item.json.category || 'NILAI';\n  const metadata = normalizeMetadata(item.json.metadata || {}, category);\n  return {\n    json: {\n      ...item.json,\n      category,\n      status: item.json.status || 'ACTIVE',\n      metadata,\n    },\n    pairedItem: item.pairedItem,\n  };\n});"
+          "jsCode": "const ALIAS = {\n  student: 'student', nama: 'student', 'nama siswa': 'student', nama_siswa: 'student',\n  namasiswa: 'student', siswa: 'student', name: 'student', participant: 'student',\n  subject: 'subject', mapel: 'subject', 'mata pelajaran': 'subject', mata_pelajaran: 'subject',\n  matapelajaran: 'subject', pelajaran: 'subject',\n  score: 'score', skor: 'score', nilai: 'score', 'nilai siswa': 'score', nilai_siswa: 'score',\n  poin: 'score', point: 'score',\n  meeting: 'meeting', pertemuan: 'meeting', 'pertemuan ke': 'meeting', pertemuan_ke: 'meeting',\n  sesi: 'meeting', session: 'meeting',\n  pengerjaan: 'pengerjaan', 'pengerjaan ke': 'pengerjaan', pengerjaan_ke: 'pengerjaan',\n  percobaan: 'pengerjaan', attempt: 'pengerjaan', attempts: 'pengerjaan',\n  class: 'class', kelas: 'class', tingkat: 'class', grade: 'class',\n  topic: 'topic', materi: 'topic', topik: 'topic', bab: 'topic',\n  tutor: 'tutor', pengampu: 'tutor', guru: 'tutor', pengajar: 'tutor', teacher: 'tutor',\n  group: 'group', kelompok: 'group', 'kelompok belajar': 'group', kelompok_belajar: 'group',\n  rombongan: 'group',\n  date: 'date', tanggal: 'date', tgl: 'date', hari: 'date', timestamp: 'date',\n  predicate: 'predicate', predikat: 'predicate',\n  note: 'note', catatan: 'note', keterangan: 'note', remark: 'note', remarks: 'note',\n  paket: 'paket', 'paket soal': 'paket', package: 'paket',\n  assessment_type: 'assessment_type', 'assessment type': 'assessment_type', jenis: 'assessment_type',\n  is_answer_key: 'is_answer_key', jawaban: 'is_answer_key',\n  responses: 'responses', response_count: 'response_count',\n  sheet: 'sheet', _sheetname: 'sheet', sheetname: 'sheet', 'nama sheet': 'sheet',\n  attendance: 'attendance', kehadiran: 'attendance', hadir: 'attendance',\n  'status kehadiran': 'attendance', status_kehadiran: 'attendance', absen: 'attendance',\n  presence: 'attendance',\n};\n\nfunction normalizeKey(key) {\n  return String(key || '')\n    .replace(/^\\uFEFF/, '')\n    .trim()\n    .toLowerCase()\n    .replace(/[\\s_]+/g, ' ');\n}\n\nfunction toNumberMaybe(value) {\n  if (typeof value === 'number') return value;\n  if (typeof value !== 'string') return value;\n  const cleaned = value.trim().replace(',', '.');\n  if (!cleaned || /[^0-9.+-]/.test(cleaned)) return value;\n  const n = Number(cleaned);\n  return Number.isFinite(n) ? n : value;\n}\n\nfunction normalizeMetadata(meta, category) {\n  const out = {};\n  const extras = {};\n  for (const [rawKey, rawVal] of Object.entries(meta || {})) {\n    const alias = normalizeKey(rawKey);\n    const canon = ALIAS[alias];\n    if (!canon) {\n      extras[alias.replace(/\\s+/g, '_')] = rawVal;\n      continue;\n    }\n    if (out[canon] === undefined || out[canon] === null || out[canon] === '') {\n      out[canon] = rawVal;\n    }\n  }\n\n  if (out.score !== undefined) out.score = toNumberMaybe(out.score);\n  if (out.meeting !== undefined) out.meeting = toNumberMaybe(out.meeting);\n  if (out.pengerjaan !== undefined) out.pengerjaan = toNumberMaybe(out.pengerjaan);\n\n  return { ...out, ...extras, _normalized: true, _category: category || null };\n}\n\nreturn items.map((item) => {\n  const category = item.json.category || 'NILAI';\n  const metadata = normalizeMetadata(item.json.metadata || {}, category);\n  return {\n    json: {\n      category,\n      source_file: item.json.source_file || null,\n      drive_file_id: item.json.drive_file_id || null,\n      status: item.json.status || 'ACTIVE',\n      metadata,\n    },\n    pairedItem: item.pairedItem,\n  };\n});\n"
         },
         "id": "normalize-meta-001",
         "name": "Normalize Metadata Keys",
@@ -757,6 +742,63 @@
         "retryOnFail": true,
         "maxTries": 3,
         "waitBetweenTries": 2000
+      },
+      {
+        "parameters": {
+          "jsCode": "const download = $('Download file').first().json;\nconst sourceFile = download.name || '';\nconst driveFileId = download.id || '';\n\nfunction parseFilenameMeta(fileName) {\n  const base = String(fileName || '').replace(/\\.[^.]+$/, '');\n  const meta = {\n    assessment_type: null,\n    subject: null,\n    paket: null,\n    is_answer_key: /jawaban/i.test(base),\n  };\n\n  const paketMatch = base.match(/paket\\s*(\\d+)/i);\n  if (paketMatch) meta.paket = 'Paket ' + paketMatch[1];\n\n  const tryoutMatch = base.match(/tryout\\s+tka\\s+(.+?)(?:\\s+paket|\\s*\\(|$)/i);\n  if (tryoutMatch) {\n    meta.assessment_type = 'Tryout TKA';\n    meta.subject = tryoutMatch[1].trim();\n  } else if (/tryout/i.test(base)) {\n    meta.assessment_type = 'Tryout';\n    const beforePaket = base.split(/paket/i)[0] || base;\n    const words = beforePaket.replace(/\\(.*?\\)/g, ' ').replace(/tryout/i, ' ').trim().split(/\\s+/);\n    const tail = words.filter((w) => w.length > 2 && !/^tka$/i.test(w));\n    if (tail.length) meta.subject = tail.join(' ');\n  }\n\n  const subjects = [\n    'Bahasa Indonesia', 'Matematika', 'Bahasa Inggris', 'B.inggris', 'English',\n    'Fisika', 'Kimia', 'Biologi', 'IPA', 'IPS', 'PPKn', 'Sejarah', 'Geografi',\n  ];\n  if (!meta.subject) {\n    for (const subject of subjects) {\n      if (new RegExp(subject.replace('.', '\\\\.'), 'i').test(base)) {\n        meta.subject = subject;\n        break;\n      }\n    }\n  }\n\n  return meta;\n}\n\nfunction normalizeKey(key) {\n  return String(key || '').replace(/^\\uFEFF/, '').trim().toLowerCase();\n}\n\nfunction dataColumnCount(row) {\n  return Object.keys(row || {}).filter((k) => !String(k).startsWith('_')).length;\n}\n\nfunction isFormResponseRow(row) {\n  const keys = Object.keys(row || {}).map(normalizeKey);\n  const hasTimestamp = keys.some((k) => k === 'timestamp' || k.startsWith('timestamp'));\n  const hasScore = keys.includes('score');\n  const hasNama = keys.includes('nama') || keys.includes('name');\n  const sheetName = String(row._sheetName || '').toLowerCase();\n  const wideSheet = dataColumnCount(row) >= 8;\n  const formSheet = sheetName.includes('form responses');\n  return formSheet || (hasTimestamp && hasScore && hasNama && wideSheet);\n}\n\nfunction formatDate(value) {\n  if (!value) return null;\n  if (value instanceof Date) return value.toISOString().slice(0, 10);\n  const d = new Date(value);\n  if (!Number.isNaN(d.getTime())) return d.toISOString().slice(0, 10);\n  return String(value).trim();\n}\n\nfunction questionNumber(header) {\n  const numMatch = String(header || '').match(/^(\\d+)\\./);\n  return numMatch ? Number(numMatch[1]) : null;\n}\n\nfunction questionKey(header, index) {\n  const num = questionNumber(header);\n  if (num !== null) return 'q' + num;\n  return 'q_' + index;\n}\n\nfunction cleanQuestionHeader(header) {\n  return String(header || '').replace(/^\\uFEFF/, '').trim();\n}\n\nfunction stripLeadingNumber(text) {\n  return String(text || '').replace(/^\\s*\\d+\\.\\s*/, '').trim();\n}\n\nfunction isBlankQuestion(text) {\n  return stripLeadingNumber(text) === '';\n}\n\nfunction parseGridHeader(header) {\n  const clean = cleanQuestionHeader(header);\n  const match = clean.match(/^([\\s\\S]+?)\\s*\\[([^\\[\\]]+)\\]\\s*$/);\n  if (!match) return null;\n  return {\n    question: match[1].trim(),\n    item: match[2].trim(),\n    groupKey: match[1].replace(/\\s+/g, ' ').trim().toLowerCase(),\n  };\n}\n\nfunction answerText(value) {\n  if (Array.isArray(value)) return value.join(', ');\n  if (value && typeof value === 'object') return JSON.stringify(value);\n  return String(value);\n}\n\nconst fileMeta = parseFilenameMeta(sourceFile);\nconst rows = items.map((item) => item.json).filter((row) => !row._empty);\n\nif (!rows.length) {\n  return items.map((item) => ({\n    json: { ...item.json },\n    pairedItem: item.pairedItem,\n  }));\n}\n\nconst formLikeCount = rows.filter(isFormResponseRow).length;\nconst filenameHintsForm = /tryout|form response|google form/i.test(sourceFile);\nconst isFormResponse =\n  formLikeCount >= Math.max(1, Math.floor(rows.length * 0.5))\n  || (filenameHintsForm && formLikeCount > 0)\n  || rows.some((row) => String(row._sheetName || '').toLowerCase().includes('form responses'));\n\nif (!isFormResponse) {\n  return items.map((item) => ({\n    json: { ...item.json },\n    pairedItem: item.pairedItem,\n  }));\n}\n\nconst CORE_KEYS = new Set([\n  'timestamp', 'score', 'nama', 'name',\n  'pengerjaan', 'pengerjaan ke', 'pengerjaan_ke', 'percobaan', 'attempt',\n  '_sheetname', '_sourcefile', '_empty',\n]);\nconst output = [];\n\nfor (const row of rows) {\n  const entries = Object.entries(row);\n  const getVal = (...names) => {\n    for (const [key, value] of entries) {\n      const nk = normalizeKey(key);\n      if (names.includes(nk) && value !== null && value !== undefined && value !== '') return value;\n    }\n    return null;\n  };\n\n  const student = getVal('nama', 'name');\n  const scoreRaw = getVal('score');\n  const pengerjaanRaw = getVal('pengerjaan', 'pengerjaan ke', 'pengerjaan_ke', 'percobaan', 'attempt');\n  let pengerjaanNum = null;\n  if (typeof pengerjaanRaw === 'number' && Number.isFinite(pengerjaanRaw)) {\n    pengerjaanNum = Math.trunc(pengerjaanRaw);\n  } else if (pengerjaanRaw != null && pengerjaanRaw !== '') {\n    const numMatch = String(pengerjaanRaw).match(/(\\d+)/);\n    if (numMatch) pengerjaanNum = Number(numMatch[1]);\n  }\n  let scoreNum = null;\n  if (typeof scoreRaw === 'number') {\n    scoreNum = scoreRaw;\n  } else {\n    const scoreText = String(scoreRaw || '').trim();\n    const fractionMatch = scoreText.match(/^(\\d+(?:[.,]\\d+)?)\\s*\\/\\s*(\\d+(?:[.,]\\d+)?)/);\n    const plainMatch = scoreText.match(/^(\\d+(?:[.,]\\d+)?)/);\n    if (fractionMatch) {\n      scoreNum = Number(fractionMatch[1].replace(',', '.'));\n    } else if (plainMatch) {\n      scoreNum = Number(plainMatch[1].replace(',', '.'));\n    }\n  }\n\n  const responses = [];\n  const gridCandidates = new Map();\n  for (const [key, value] of entries) {\n    const nk = normalizeKey(key);\n    if (CORE_KEYS.has(nk) || nk.startsWith('_')) continue;\n    const grid = parseGridHeader(key);\n    if (!grid) continue;\n    const group = gridCandidates.get(grid.groupKey) || [];\n    group.push({ key, value, ...grid });\n    gridCandidates.set(grid.groupKey, group);\n  }\n\n  // Tanda kurung siku baru dianggap grid jika setidaknya dua kolom memiliki\n  // prefiks pertanyaan yang sama. Ini mencegah notasi matematika seperti [0, 1]\n  // pada satu soal biasa ikut digabung.\n  const gridGroups = new Map(\n    [...gridCandidates.entries()].filter(([, group]) => group.length >= 2),\n  );\n  const processedGridGroups = new Set();\n  let qIndex = 0;\n  for (const [key, value] of entries) {\n    const nk = normalizeKey(key);\n    if (CORE_KEYS.has(nk) || nk.startsWith('_')) continue;\n\n    const grid = parseGridHeader(key);\n    const gridGroup = grid && gridGroups.get(grid.groupKey);\n    if (gridGroup) {\n      if (processedGridGroups.has(grid.groupKey)) continue;\n      processedGridGroups.add(grid.groupKey);\n\n      const answers = gridGroup\n        .filter((entry) => entry.value !== null && entry.value !== undefined && entry.value !== '')\n        .map((entry) => ({\n          item: entry.item,\n          answer: entry.value,\n        }));\n      if (!answers.length) continue;\n\n      qIndex += 1;\n      const gridNo = questionNumber(grid.question) ?? qIndex;\n      const gridQuestion = stripLeadingNumber(grid.question);\n      responses.push({\n        no: gridNo,\n        key: questionKey(grid.question, qIndex),\n        question: gridQuestion || null,\n        type: gridQuestion ? 'grid' : 'image',\n        answers,\n        // Ringkasan teks dipertahankan agar pembaca lama/RPC tetap kompatibel.\n        answer: answers\n          .map((entry) => `${entry.item} — ${answerText(entry.answer)}`)\n          .join('\\n'),\n      });\n      continue;\n    }\n\n    if (value === null || value === undefined || value === '') continue;\n    qIndex += 1;\n    const rawQuestion = cleanQuestionHeader(key);\n    const question = stripLeadingNumber(rawQuestion);\n    const blank = isBlankQuestion(rawQuestion);\n    responses.push({\n      no: questionNumber(key) ?? qIndex,\n      key: questionKey(key, qIndex),\n      question: blank ? null : question,\n      type: blank ? 'image' : 'single',\n      answer: value,\n    });\n  }\n\n  output.push({\n    json: {\n      category: 'NILAI',\n      source_file: sourceFile,\n      drive_file_id: driveFileId,\n      status: 'ACTIVE',\n      metadata: {\n        student: student ? String(student).trim() : null,\n        score: Number.isFinite(scoreNum) ? scoreNum : scoreRaw,\n        date: formatDate(getVal('timestamp')),\n        subject: fileMeta.subject,\n        paket: fileMeta.paket,\n        assessment_type: fileMeta.assessment_type,\n        is_answer_key: fileMeta.is_answer_key,\n        pengerjaan: pengerjaanNum && pengerjaanNum > 0 ? pengerjaanNum : null,\n        sheet: row._sheetName || null,\n        response_count: responses.length,\n        responses,\n      },\n    },\n  });\n}\n\nreturn output;\n"
+        },
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          304,
+          1056
+        ],
+        "id": "parse-form-response-001",
+        "name": "Parse Form Response"
+      },
+      {
+        "parameters": {
+          "rules": {
+            "values": [
+              {
+                "conditions": {
+                  "options": {
+                    "caseSensitive": true,
+                    "leftValue": "",
+                    "typeValidation": "strict",
+                    "version": 3
+                  },
+                  "conditions": [
+                    {
+                      "id": "route-form-parsed-001",
+                      "leftValue": "={{ Array.isArray($json.metadata?.responses) && $json.metadata.responses.length > 0 }}",
+                      "rightValue": "",
+                      "operator": {
+                        "type": "boolean",
+                        "operation": "true",
+                        "singleValue": true
+                      }
+                    }
+                  ],
+                  "combinator": "and"
+                },
+                "renameOutput": true,
+                "outputKey": "FormParsed"
+              }
+            ]
+          },
+          "options": {
+            "fallbackOutput": "extra"
+          }
+        },
+        "type": "n8n-nodes-base.switch",
+        "typeVersion": 3.4,
+        "position": [
+          416,
+          1056
+        ],
+        "id": "route-form-response-001",
+        "name": "Route Form Response"
       }
     ],
     "connections": {
@@ -935,17 +977,6 @@
           ]
         ]
       },
-      "HTTP Request5": {
-        "main": [
-          [
-            {
-              "node": "HTTP Request",
-              "type": "main",
-              "index": 0
-            }
-          ]
-        ]
-      },
       "Google Drive Trigger2": {
         "main": [
           [
@@ -972,7 +1003,7 @@
         "main": [
           [
             {
-              "node": "Aggregate1",
+              "node": "Parse Form Response",
               "type": "main",
               "index": 0
             }
@@ -1049,7 +1080,7 @@
         "main": [
           [
             {
-              "node": "HTTP Request5",
+              "node": "Delete Before Insert",
               "type": "main",
               "index": 0
             }
@@ -1061,6 +1092,46 @@
           [
             {
               "node": "Sync Bimbel",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Parse Form Response": {
+        "main": [
+          [
+            {
+              "node": "Route Form Response",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Route Form Response": {
+        "main": [
+          [
+            {
+              "node": "Normalize Metadata Keys",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Aggregate1",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Delete Before Insert": {
+        "main": [
+          [
+            {
+              "node": "HTTP Request",
               "type": "main",
               "index": 0
             }

@@ -125,11 +125,17 @@ Get-Content .\sql\init-bimbel-tables.sql | docker compose exec -T postgres psql 
 | RPC | Dipakai untuk |
 |-----|----------------|
 | `match_documents` | Similarity search RAG |
-| `get_rata_rata_universal` | Rata-rata nilai per siswa/mapel |
+| `get_rata_rata_universal` | Rekap nilai per siswa/mapel/paket/jenis asesmen |
+| `get_nilai_per_pengerjaan` | Nilai tiap kali siswa mengerjakan (tanpa dirata-ratakan) |
+| `get_detail_jawaban` | Rincian jawaban tryout per soal (dari `metadata.responses`) |
 | `get_rata_rata_mapel` | Agregasi mapel dari tabel `Bimbel` |
 | `search_data_sekolah_universal` | Cari baris `data_sekolah_v2` |
 | `get_unique_file_ids` / `get_unique_drive_file_ids` | Daftar file Drive unik |
 | `cleanup_drive_file` | Hapus chunk + tandai trashed |
+
+View `bimbel_submission_nilai` mengisi `pengerjaan_ke` dari kolom spreadsheet
+(`Pengerjaan` / `Percobaan` / `Attempt`) jika ada; kalau kosong, dihitung otomatis
+per siswa + mapel + paket menurut tanggal.
 
 Panggil dari **luar** (Windows):
 
@@ -161,7 +167,10 @@ POST http://postgrest:3000/rpc/get_rata_rata_universal
 - Workflow: **Endpoint Custom Tool** (aktif/publish).
 - Path webhook: `3f40852d-14fe-4cf1-b210-09706d57a24c`
 - Body JSON: `{ "query": "..." }`
-- Tools lokal: PostgREST (`get_rata_rata_universal`) + **Postgres PGVector Store** (tabel `documents`)
+- Tools lokal: PostgREST (`get_rata_rata_universal`, `get_nilai_per_pengerjaan`, `get_detail_jawaban`) + **Postgres PGVector Store** (tabel `documents`)
+
+> Kunci jawaban belum tersimpan, jadi agent hanya melaporkan jawaban siswa + skor
+> dari Google Form — bukan benar/salah per soal.
 
 Tes lokal lewat nginx:
 
@@ -413,10 +422,65 @@ nama kolom agar seragam antar file (mis. `Nama Siswa` / `nama` → `student`,
 Alur Excel/CSV:
 
 ```text
-Aggregate → Basic LLM Chain → Parse String to JSON
-  → Normalize Metadata Keys → delete_file_data → insert data_sekolah_v2
-  → Mark Ingest Log → Sync Bimbel
+Extract All Sheets → Parse Form Response → Route Form Response
+  ├─ Google Forms / tryout (Score + Nama) → Normalize Metadata Keys → insert
+  └─ Rekap biasa → Aggregate → Basic LLM Chain → Parse String to JSON
+       → Normalize Metadata Keys → delete_file_data → insert data_sekolah_v2
+       → Mark Ingest Log → Sync Bimbel
 ```
+
+### Export Google Forms / Tryout (kolom Score + Nama)
+
+File seperti `Tryout TKA Matematika Paket 1 (Jawaban).xlsx` (sheet **Form Responses**,
+54+ kolom soal) **tidak lewat LLM** — parser `Parse Form Response` mendeteksi format ini
+dan langsung memetakan:
+
+| Sumber | Field metadata |
+|--------|----------------|
+| Kolom `Nama` | `student` |
+| Kolom `Score` | `score` (dukung `82 / 100`) |
+| Kolom `Timestamp` | `date` |
+| Nama file | `subject`, `paket`, `assessment_type`, `is_answer_key` |
+| Kolom soal biasa | `metadata.responses[]` — item bertipe `single` |
+| Grid pilihan ganda / checkbox | Kolom dengan prefiks sama dan suffix `[...]` digabung menjadi item bertipe `grid` |
+
+Contoh: `Tryout TKA Matematika Paket 1 (Jawaban).xlsx`
+→ subject=Matematika, paket=Paket 1, assessment_type=Tryout TKA.
+
+Contoh `metadata.responses` per siswa:
+
+```json
+[
+  {
+    "no": 1,
+    "key": "q1",
+    "question": "Hasil dari 15.600 × 8.725 + 2.400 adalah ...",
+    "type": "single",
+    "answer": 9275
+  },
+  {
+    "no": 3,
+    "key": "q3",
+    "question": "Pak Anton memetik 96 apel ...",
+    "type": "grid",
+    "answers": [
+      { "item": "Tiap keranjang berisi 12 apel.", "answer": "Benar" },
+      { "item": "Tiap keranjang berisi 15 apel.", "answer": "Salah" }
+    ],
+    "answer": "Tiap keranjang berisi 12 apel. — Benar\nTiap keranjang berisi 15 apel. — Salah"
+  }
+]
+```
+
+Tanda `[...]` tidak otomatis dianggap grid. Parser hanya menggabungkannya jika
+minimal dua kolom mempunyai prefiks pertanyaan yang sama. Karena itu notasi
+matematika tunggal seperti `interval [0, 1]` tetap disimpan sebagai soal biasa.
+
+Header yang hanya berisi nomor (`6.`) dianggap **soal gambar**: `type: "image"`,
+`question: null`, jawaban siswa tetap disimpan. Tampilan asisten memakai label
+"Soal gambar" — bukan mengarang isi gambar.
+
+Format rekap biasa (header `Nama Siswa`, `Skor`, `Mapel`, …) tetap lewat LLM.
 
 - Kamus sinonim: tabel `metadata_key_map` (+ mirror di Code node)
 - Fungsi SQL: `normalize_metadata_keys`, `normalize_data_sekolah_row`, `sync_bimbel_from_data_sekolah`

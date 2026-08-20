@@ -43,13 +43,21 @@ INSERT INTO metadata_key_map (alias_key, canonical_key, category, note) VALUES
   ('poin', 'score', 'NILAI', NULL),
   ('point', 'score', 'NILAI', NULL),
 
-  -- pertemuan
+  -- pertemuan (sesi kelas, bukan urutan tryout)
   ('meeting', 'meeting', NULL, 'kanonik'),
   ('pertemuan', 'meeting', NULL, NULL),
   ('pertemuan ke', 'meeting', NULL, NULL),
   ('pertemuan_ke', 'meeting', NULL, NULL),
   ('sesi', 'meeting', NULL, NULL),
   ('session', 'meeting', NULL, NULL),
+
+  -- pengerjaan (urutan percobaan tryout; view memakai ini bila ada)
+  ('pengerjaan', 'pengerjaan', 'NILAI', 'kanonik'),
+  ('pengerjaan ke', 'pengerjaan', 'NILAI', NULL),
+  ('pengerjaan_ke', 'pengerjaan', 'NILAI', NULL),
+  ('percobaan', 'pengerjaan', 'NILAI', NULL),
+  ('attempt', 'pengerjaan', 'NILAI', NULL),
+  ('attempts', 'pengerjaan', 'NILAI', NULL),
 
   -- kelas
   ('class', 'class', NULL, 'kanonik'),
@@ -181,6 +189,14 @@ BEGIN
   IF result ? 'meeting' AND jsonb_typeof(result->'meeting') = 'string' THEN
     BEGIN
       result := jsonb_set(result, '{meeting}', to_jsonb((result->>'meeting')::int));
+    EXCEPTION WHEN others THEN
+      NULL;
+    END;
+  END IF;
+
+  IF result ? 'pengerjaan' AND jsonb_typeof(result->'pengerjaan') = 'string' THEN
+    BEGIN
+      result := jsonb_set(result, '{pengerjaan}', to_jsonb((regexp_match(result->>'pengerjaan', '(\d+)'))[1]::int));
     EXCEPTION WHEN others THEN
       NULL;
     END;
