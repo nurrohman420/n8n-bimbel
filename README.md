@@ -160,7 +160,12 @@ POST http://postgrest:3000/rpc/get_rata_rata_universal
 
 ---
 
-## Setup webhook + Dify Cloud
+## Setup webhook + Custom GPT Action
+
+Alur: **ChatGPT Custom GPT → Action `cariDataSiswa` → tunnel HTTPS → nginx → n8n AI Agent**.
+
+Instruksi GPT (copy-paste): `workflows/custom-gpt-instructions.md`  
+Schema OpenAPI: `workflows/dify-openapi-asisten-akademik.yaml`
 
 ### 1. Workflow n8n
 
@@ -196,30 +201,29 @@ https://xxxx.trycloudflare.com
 Alur lengkap:
 
 ```text
-Dify Cloud → https://xxxx.trycloudflare.com → cloudflared → nginx:80 → n8n:5678
+Custom GPT → https://xxxx.trycloudflare.com → cloudflared → nginx:80 → n8n:5678
 ```
 
-> **Catatan:** URL quick tunnel **berubah setiap** `cloudflared` restart. Setelah restart, update schema OpenAPI di Dify.
+> **Catatan:** URL quick tunnel **berubah setiap** `cloudflared` restart. Setelah restart, update `servers.url` di schema OpenAPI **dan** re-import di GPT Builder.
 
-### 3. OpenAPI untuk Dify
+### 3. OpenAPI di Custom GPT
 
-File: `workflows/dify-openapi-asisten-akademik.yaml`
-
-Isi `servers.url` dengan tunnel terkini:
+1. GPT Builder → **Configure** → **Actions** → import `workflows/dify-openapi-asisten-akademik.yaml`
+2. Ubah `servers.url` ke tunnel terkini:
 
 ```yaml
 servers:
   - url: https://xxxx.trycloudflare.com/webhook
 ```
 
-`operationId` harus **`cariDataSiswa`** (sama dengan nama tool di workflow Dify).
+3. `operationId` harus **`cariDataSiswa`**
+4. Authentication: None (dev) atau API Key jika webhook diproteksi
+5. Paste Instructions dari `workflows/custom-gpt-instructions.md`
+6. Publish / update GPT
 
-Setelah update schema di Dify:
+### 4. (Opsional) Dify Cloud
 
-1. Save custom tool.
-2. Hapus & pasang ulang node tool di workflow Dify (supaya referensi provider tidak stale).
-3. Map parameter `query` ke input user.
-4. Publish app Dify.
+Dify tidak wajib jika user sudah memakai Custom GPT. Schema OpenAPI yang sama bisa dipakai di Dify custom tool bila masih diperlukan.
 
 ---
 

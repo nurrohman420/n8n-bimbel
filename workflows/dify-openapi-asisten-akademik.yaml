@@ -4,15 +4,15 @@ info:
   description: >
     Tool untuk bertanya ke asisten akademik n8n (rekap nilai, rata-rata siswa,
     dan pencarian materi/dokumen). Endpoint memanggil workflow AI Agent via nginx.
-  version: 1.0.1
+  version: 1.0.2
 
 servers:
-  # Dify Cloud -> cloudflared -> nginx -> n8n
+  # Custom GPT Action / klien eksternal -> cloudflared -> nginx -> n8n
   # URL quick tunnel BERUBAH setiap cloudflared restart.
   # Cek ulang: docker compose logs cloudflared | Select-String trycloudflare
   - url: https://travesti-casual-midlands-committed.trycloudflare.com/webhook
     description: Tunnel publik (Cloudflare quick tunnel)
-  # Uji lokal saja (Dify Cloud tidak bisa memakai ini)
+  # Uji lokal saja (ChatGPT / klien cloud tidak bisa memakai ini)
   # - url: http://127.0.0.1:8088/webhook
 
 paths:
@@ -23,8 +23,7 @@ paths:
       description: >
         Kirim pertanyaan pengguna (nama siswa, mata pelajaran, atau pertanyaan
         materi/aturan). n8n akan menjawab memakai tool rata-rata nilai dan
-        pencarian dokumen. Nama operationId tetap cariDataSiswa agar cocok
-        dengan node tool di workflow Dify.
+        pencarian dokumen. Respons HTTP 200 berupa teks jawaban langsung.
       tags:
         - Bimbel
       requestBody:
