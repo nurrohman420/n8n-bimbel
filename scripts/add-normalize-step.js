@@ -29,6 +29,7 @@ const normalizeCode = `const ALIAS = {
   group: 'group', kelompok: 'group', 'kelompok belajar': 'group', kelompok_belajar: 'group',
   rombongan: 'group',
   date: 'date', tanggal: 'date', tgl: 'date', hari: 'date',
+  submitted_at: 'submitted_at', 'submitted at': 'submitted_at', waktu: 'submitted_at',
   predicate: 'predicate', predikat: 'predicate',
   note: 'note', catatan: 'note', keterangan: 'note', remark: 'note', remarks: 'note',
   sheet: 'sheet', _sheetname: 'sheet', sheetname: 'sheet', 'nama sheet': 'sheet',

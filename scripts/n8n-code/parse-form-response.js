@@ -69,6 +69,16 @@ function formatDate(value) {
   return String(value).trim();
 }
 
+// Timestamp penuh dipakai untuk mengurutkan percobaan pengerjaan. Tanpa jam,
+// dua submission pada hari yang sama tidak punya urutan yang stabil.
+function formatTimestamp(value) {
+  if (!value) return null;
+  if (value instanceof Date) return value.toISOString();
+  const d = new Date(value);
+  if (!Number.isNaN(d.getTime())) return d.toISOString();
+  return String(value).trim();
+}
+
 function questionNumber(header) {
   const numMatch = String(header || '').match(/^(\d+)\./);
   return numMatch ? Number(numMatch[1]) : null;
@@ -253,6 +263,7 @@ for (const row of rows) {
         student: student ? String(student).trim() : null,
         score: Number.isFinite(scoreNum) ? scoreNum : scoreRaw,
         date: formatDate(getVal('timestamp')),
+        submitted_at: formatTimestamp(getVal('timestamp')),
         subject: fileMeta.subject,
         paket: fileMeta.paket,
         assessment_type: fileMeta.assessment_type,

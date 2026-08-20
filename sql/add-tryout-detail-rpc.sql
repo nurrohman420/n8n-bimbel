@@ -54,6 +54,30 @@ AS $$
 $$;
 
 -- =========================================================
+-- Helper: apakah sebuah kata benar-benar nama siswa yang ada di data?
+-- Dipakai untuk membetulkan LLM yang menaruh nama siswa ke parameter
+-- search_subject / search_paket sehingga hasilnya kosong.
+-- Sengaja hanya arah maju (nama siswa memuat kata), supaya frasa panjang
+-- seperti "Tryout TKA Matematika Paket 1" tidak dikira nama orang.
+-- =========================================================
+CREATE OR REPLACE FUNCTION bimbel_is_student(term TEXT)
+RETURNS BOOLEAN
+LANGUAGE sql
+STABLE
+AS $$
+  SELECT CASE
+    WHEN term IS NULL OR btrim(term) = '' OR LOWER(btrim(term)) IN ('null', 'undefined') THEN FALSE
+    ELSE EXISTS (
+      SELECT 1
+      FROM data_sekolah_v2 d
+      WHERE d.category = 'NILAI'
+        AND (d.status = 'ACTIVE' OR d.status IS NULL)
+        AND d.metadata->>'student' ILIKE '%' || btrim(term) || '%'
+    )
+  END;
+$$;
+
+-- =========================================================
 -- RPC: get_rata_rata_universal (tambah paket + jenis, matching lebih longgar)
 -- Signature berubah, jadi versi lama harus di-drop agar PostgREST tidak ambigu.
 -- =========================================================
@@ -79,7 +103,22 @@ RETURNS TABLE (
 LANGUAGE plpgsql
 STABLE
 AS $$
+DECLARE
+  v_student TEXT := search_student;
+  v_subject TEXT := search_subject;
+  v_paket   TEXT := search_paket;
 BEGIN
+  IF NOT bimbel_is_student(v_student) THEN
+    IF bimbel_is_student(v_subject) THEN
+      v_student := v_subject;
+    ELSIF bimbel_is_student(v_paket) THEN
+      v_student := v_paket;
+    END IF;
+  END IF;
+
+  IF bimbel_is_student(v_subject) THEN v_subject := NULL; END IF;
+  IF bimbel_is_student(v_paket) THEN v_paket := NULL; END IF;
+
   RETURN QUERY
   SELECT
     (d.metadata->>'subject')::text,
@@ -94,9 +133,9 @@ BEGIN
   FROM data_sekolah_v2 d
   WHERE d.category = 'NILAI'
     AND (d.status = 'ACTIVE' OR d.status IS NULL)
-    AND bimbel_text_match(d.metadata->>'subject', search_subject)
-    AND bimbel_text_match(d.metadata->>'student', search_student)
-    AND bimbel_paket_match(d.metadata->>'paket', search_paket)
+    AND bimbel_text_match(d.metadata->>'subject', v_subject)
+    AND bimbel_text_match(d.metadata->>'student', v_student)
+    AND bimbel_paket_match(d.metadata->>'paket', v_paket)
     AND bimbel_text_match(d.metadata->>'assessment_type', search_assessment_type)
   GROUP BY
     (d.metadata->>'subject'),
@@ -146,7 +185,11 @@ SELECT
         d.metadata->>'student',
         d.metadata->>'subject',
         d.metadata->>'paket'
-      ORDER BY d.metadata->>'date' NULLS LAST, d.id
+      -- submitted_at berisi jam, jadi dua pengerjaan pada hari yang sama tetap
+      -- punya urutan tetap walau data di-ingest ulang.
+      ORDER BY
+        COALESCE(d.metadata->>'submitted_at', d.metadata->>'date') NULLS LAST,
+        d.id
     )::int
   ) AS pengerjaan_ke
 FROM data_sekolah_v2 d
@@ -175,7 +218,22 @@ RETURNS TABLE (
 LANGUAGE plpgsql
 STABLE
 AS $$
+DECLARE
+  v_student TEXT := search_student;
+  v_subject TEXT := search_subject;
+  v_paket   TEXT := search_paket;
 BEGIN
+  IF NOT bimbel_is_student(v_student) THEN
+    IF bimbel_is_student(v_subject) THEN
+      v_student := v_subject;
+    ELSIF bimbel_is_student(v_paket) THEN
+      v_student := v_paket;
+    END IF;
+  END IF;
+
+  IF bimbel_is_student(v_subject) THEN v_subject := NULL; END IF;
+  IF bimbel_is_student(v_paket) THEN v_paket := NULL; END IF;
+
   RETURN QUERY
   SELECT
     s.pengerjaan_ke,
@@ -191,9 +249,9 @@ BEGIN
       ELSE 0
     END
   FROM bimbel_submission_nilai s
-  WHERE bimbel_text_match(s.nama_siswa, search_student)
-    AND bimbel_text_match(s.mata_pelajaran, search_subject)
-    AND bimbel_paket_match(s.paket, search_paket)
+  WHERE bimbel_text_match(s.nama_siswa, v_student)
+    AND bimbel_text_match(s.mata_pelajaran, v_subject)
+    AND bimbel_paket_match(s.paket, v_paket)
   ORDER BY s.nama_siswa, s.mata_pelajaran, s.paket, s.pengerjaan_ke;
 END;
 $$;
@@ -238,7 +296,22 @@ RETURNS TABLE (
 LANGUAGE plpgsql
 STABLE
 AS $$
+DECLARE
+  v_student TEXT := search_student;
+  v_subject TEXT := search_subject;
+  v_paket   TEXT := search_paket;
 BEGIN
+  IF NOT bimbel_is_student(v_student) THEN
+    IF bimbel_is_student(v_subject) THEN
+      v_student := v_subject;
+    ELSIF bimbel_is_student(v_paket) THEN
+      v_student := v_paket;
+    END IF;
+  END IF;
+
+  IF bimbel_is_student(v_subject) THEN v_subject := NULL; END IF;
+  IF bimbel_is_student(v_paket) THEN v_paket := NULL; END IF;
+
   RETURN QUERY
   SELECT
     s.pengerjaan_ke,
@@ -261,9 +334,9 @@ BEGIN
       ELSE '[]'::jsonb
     END
   ) AS r(value)
-  WHERE bimbel_text_match(s.nama_siswa, search_student)
-    AND bimbel_text_match(s.mata_pelajaran, search_subject)
-    AND bimbel_paket_match(s.paket, search_paket)
+  WHERE bimbel_text_match(s.nama_siswa, v_student)
+    AND bimbel_text_match(s.mata_pelajaran, v_subject)
+    AND bimbel_paket_match(s.paket, v_paket)
   ORDER BY s.nama_siswa, s.pengerjaan_ke, bimbel_to_numeric(r.value->>'no') NULLS LAST
   LIMIT GREATEST(COALESCE(max_rows, 60), 1);
 END;
@@ -274,6 +347,7 @@ GRANT EXECUTE ON FUNCTION bimbel_paket_match(TEXT, TEXT) TO web_anon, postgres;
 GRANT EXECUTE ON FUNCTION bimbel_to_numeric(TEXT) TO web_anon, postgres;
 GRANT EXECUTE ON FUNCTION bimbel_first_int(TEXT) TO web_anon, postgres;
 GRANT EXECUTE ON FUNCTION bimbel_clean_question(TEXT) TO web_anon, postgres;
+GRANT EXECUTE ON FUNCTION bimbel_is_student(TEXT) TO web_anon, postgres;
 GRANT EXECUTE ON FUNCTION get_rata_rata_universal(TEXT, TEXT, TEXT, TEXT) TO web_anon, postgres;
 GRANT EXECUTE ON FUNCTION get_detail_jawaban(TEXT, TEXT, TEXT, INT) TO web_anon, postgres;
 GRANT EXECUTE ON FUNCTION get_nilai_per_pengerjaan(TEXT, TEXT, TEXT) TO web_anon, postgres;

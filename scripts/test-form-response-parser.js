@@ -87,6 +87,13 @@ async function main() {
   const numberedInSample = first.responses.filter((response) => /^\d+\.\s/.test(response.question || ''));
   assert.strictEqual(numberedInSample.length, 0, 'teks soal tidak boleh diawali nomor');
 
+  // Urutan percobaan bergantung pada jam submit, bukan hanya tanggal.
+  assert.ok(first.submitted_at, 'submitted_at harus terisi');
+  assert.ok(
+    first.submitted_at.length > String(first.date).length,
+    'submitted_at harus menyimpan jam, bukan hanya tanggal',
+  );
+
   console.log('Student:', first.student);
   console.log('Score:', first.score);
   console.log('Logical responses saved:', first.responses.length);

@@ -91,6 +91,11 @@ INSERT INTO metadata_key_map (alias_key, canonical_key, category, note) VALUES
   ('tgl', 'date', NULL, NULL),
   ('hari', 'date', NULL, NULL),
 
+  -- waktu submit penuh (pengurut percobaan tryout)
+  ('submitted_at', 'submitted_at', 'NILAI', 'kanonik'),
+  ('submitted at', 'submitted_at', 'NILAI', NULL),
+  ('waktu', 'submitted_at', 'NILAI', NULL),
+
   -- predikat
   ('predicate', 'predicate', 'NILAI', 'kanonik'),
   ('predikat', 'predicate', 'NILAI', NULL),
