@@ -127,6 +127,7 @@ Get-Content .\sql\init-bimbel-tables.sql | docker compose exec -T postgres psql 
 |-----|----------------|
 | `match_documents` | Similarity search RAG |
 | `get_rata_rata_universal` | Rekap nilai per siswa/mapel/paket/jenis asesmen |
+| `get_rata_rata_per_kelompok` | Ranking/rata-rata nilai per kelompok |
 | `get_nilai_per_pengerjaan` | Nilai tiap kali siswa mengerjakan (tanpa dirata-ratakan) |
 | `get_detail_jawaban` | Rincian jawaban tryout per soal (dari `metadata.responses`) |
 | `get_profil_siswa` | Profil satu siswa dari `master_lookup` |
@@ -256,6 +257,7 @@ Dify tidak wajib jika user sudah memakai Custom GPT. Schema OpenAPI yang sama bi
 | `sql/add-group-filter-rata-rata.sql` | Filter kelompok di `get_rata_rata_universal` (`search_group`, `only_with_group`) |
 | `sql/add-daftar-kelompok.sql` | Kompatibilitas RPC kelompok + ringkasan kelompok di `get_status_data` |
 | `sql/add-master-attribute-summary.sql` | Inventaris universal atribut JSONB `master_lookup` (kelompok, kampus, menu belajar, dll.) |
+| `sql/add-rata-rata-per-kelompok.sql` | Ranking/rata-rata nilai per kelompok |
 | `sql/add-metadata-normalize.sql` | Step 2: kamus key + fungsi normalisasi |
 | `data/n8n` | Persistensi n8n |
 | `data/files` | Binary / export sementara |

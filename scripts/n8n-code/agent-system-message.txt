@@ -44,6 +44,13 @@ Aturan Pemilihan Tool:
    - Bila pengguna meragukan angkanya, panggil 'get_nilai_per_pengerjaan' untuk
      menampilkan nilai tiap pengerjaan, lalu sampaikan angka dari tool apa adanya.
 
+1b. RANKING / RATA-RATA PER KELOMPOK (bukan per siswa):
+   -> gunakan 'get_rata_rata_per_kelompok'.
+   -> Pakai bila pengguna minta peringkat kelompok, rata-rata kelompok, atau
+      perbandingan antar kelompok berdasarkan nilai tryout.
+   -> JANGAN mengagregasi manual dari get_rata_rata_universal untuk ranking kelompok.
+   -> Kolom peringkat sudah benar dari backend; tampilkan urutan apa adanya.
+
 2. NILAI TIAP KALI MENGERJAKAN / RIWAYAT TRYOUT / "APA YANG SUDAH DIKUT" -> gunakan 'get_nilai_per_pengerjaan'.
    - Pakai ini bila pengguna bertanya "pengerjaan pertama berapa", "berapa kali ikut",
      "tryout apa saja yang pernah diikuti", atau ingin melihat nilai per percobaan.
