@@ -1,25 +1,24 @@
-openapi: 3.0.0
+openapi: 3.1.0
 info:
   title: Asisten Akademik Bimbel (n8n)
   description: >
     Tool untuk bertanya ke asisten akademik n8n (rekap nilai, rata-rata siswa,
     dan pencarian materi/dokumen). Endpoint memanggil workflow AI Agent via nginx.
-  version: 1.0.2
+  version: 1.0.5
 
 servers:
   # Custom GPT Action / klien eksternal -> cloudflared -> nginx -> n8n
   # URL quick tunnel BERUBAH setiap cloudflared restart.
   # Cek ulang: docker compose logs cloudflared | Select-String trycloudflare
-  - url: https://travesti-casual-midlands-committed.trycloudflare.com/webhook
+  - url: https://looks-denied-them-delays.trycloudflare.com/webhook
     description: Tunnel publik (Cloudflare quick tunnel)
-  # Uji lokal saja (ChatGPT / klien cloud tidak bisa memakai ini)
-  # - url: http://127.0.0.1:8088/webhook
 
 paths:
   /3f40852d-14fe-4cf1-b210-09706d57a24c:
     post:
       operationId: cariDataSiswa
       summary: Cari data nilai / tanya asisten akademik bimbel
+      x-openai-isConsequential: false
       description: >
         Kirim pertanyaan pengguna (nama siswa, mata pelajaran, atau pertanyaan
         materi/aturan). n8n akan menjawab memakai tool rata-rata nilai dan
@@ -31,16 +30,7 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              required:
-                - query
-              properties:
-                query:
-                  type: string
-                  description: >
-                    Pertanyaan atau kata kunci (contoh "Budi",
-                    "rata-rata Matematika", "syarat kelulusan").
-                  example: Berapa rata-rata nilai Matematika?
+              $ref: "#/components/schemas/QueryRequest"
             examples:
               sapaan:
                 summary: Sapaan
@@ -62,15 +52,33 @@ paths:
               schema:
                 type: string
                 example: Halo! Saya asisten akademik bimbel. Ada yang bisa saya bantu?
-            application/json:
-              schema:
-                oneOf:
-                  - type: string
-                  - type: object
-                    additionalProperties: true
+        "401":
+          description: Header X-API-Key hilang atau tidak cocok.
         "404":
           description: Workflow tidak aktif atau path webhook salah.
         "500":
           description: Error di sisi n8n / AI.
         "502":
           description: Proxy/tunnel tidak menjangkau n8n.
+
+components:
+  schemas:
+    QueryRequest:
+      type: object
+      required:
+        - query
+      properties:
+        query:
+          type: string
+          description: >
+            Pertanyaan atau kata kunci (contoh "Budi",
+            "rata-rata Matematika", "syarat kelulusan").
+          example: Berapa rata-rata nilai Matematika?
+  securitySchemes:
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-API-Key
+      description: >
+        Nilai yang sama dengan WEBHOOK_API_KEY di file .env server.
+        Aktifkan di GPT Builder hanya jika WEBHOOK_AUTH_ENABLED=true.

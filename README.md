@@ -115,9 +115,10 @@ Get-Content .\sql\init-bimbel-tables.sql | docker compose exec -T postgres psql 
 
 | Tabel | Fungsi |
 |-------|--------|
-| `documents` | Chunk teks + embedding RAG (`vector(768)` untuk Gemini) |
+| `documents` | Chunk teks + embedding RAG (`vector(3072)` untuk Gemini) |
 | `data_sekolah_v2` | Data rekap/nilai (banyak baris per file Drive) |
-| `Bimbel` | Data untuk RPC `get_rata_rata_mapel` |
+| `master_lookup` | Master generik (siswa, tutor, …) + `atribut` JSONB |
+| `enrich_contract` | Relasi jenis master → field kunci di metadata |
 | `drive_trash_processed` | Dedup cleanup file trash Drive |
 
 ### RPC (mirip Supabase)
@@ -128,7 +129,9 @@ Get-Content .\sql\init-bimbel-tables.sql | docker compose exec -T postgres psql 
 | `get_rata_rata_universal` | Rekap nilai per siswa/mapel/paket/jenis asesmen |
 | `get_nilai_per_pengerjaan` | Nilai tiap kali siswa mengerjakan (tanpa dirata-ratakan) |
 | `get_detail_jawaban` | Rincian jawaban tryout per soal (dari `metadata.responses`) |
-| `get_rata_rata_mapel` | Agregasi mapel dari tabel `Bimbel` |
+| `get_profil_siswa` | Profil satu siswa dari `master_lookup` |
+| `get_master_attribute_summary` | Ringkasan universal atribut master + daftar anggota |
+| `get_status_data` | Inventaris ringkas data aktif |
 | `search_data_sekolah_universal` | Cari baris `data_sekolah_v2` |
 | `get_unique_file_ids` / `get_unique_drive_file_ids` | Daftar file Drive unik |
 | `cleanup_drive_file` | Hapus chunk + tandai trashed |
@@ -172,7 +175,9 @@ Schema OpenAPI: `workflows/dify-openapi-asisten-akademik.yaml`
 - Workflow: **Endpoint Custom Tool** (aktif/publish).
 - Path webhook: `3f40852d-14fe-4cf1-b210-09706d57a24c`
 - Body JSON: `{ "query": "..." }`
-- Tools lokal: PostgREST (`get_rata_rata_universal`, `get_nilai_per_pengerjaan`, `get_detail_jawaban`) + **Postgres PGVector Store** (tabel `documents`)
+- Tools lokal: PostgREST (`get_rata_rata_universal`, `get_nilai_per_pengerjaan`,
+  `get_detail_jawaban`, `get_profil_siswa`, `get_master_attribute_summary`,
+  `get_status_data`) + **Postgres PGVector Store** (tabel `documents`)
 
 > Kunci jawaban belum tersimpan, jadi agent hanya melaporkan jawaban siswa + skor
 > dari Google Form — bukan benar/salah per soal.
@@ -184,6 +189,15 @@ curl.exe -s -X POST "http://127.0.0.1:8088/webhook/3f40852d-14fe-4cf1-b210-09706
   -H "Content-Type: application/json" `
   -d "@.\workflows\test-payload.json"
 ```
+
+**Auth webhook** dikontrol `.env`:
+
+| `WEBHOOK_AUTH_ENABLED` | Perilaku |
+|------------------------|----------|
+| `true` (default) | Wajib header `X-API-Key` (nginx + n8n). Isi `WEBHOOK_API_KEY` dan salin ke GPT Builder. |
+| `false` | Webhook terbuka sementara — tanpa header. Di GPT Builder set Authentication ke **None**. |
+
+Setelah ubah `.env`: `docker compose up -d nginx n8n` lalu re-import workflow jika node auth berubah.
 
 ### 2. Ambil URL tunnel publik
 
@@ -217,7 +231,9 @@ servers:
 ```
 
 3. `operationId` harus **`cariDataSiswa`**
-4. Authentication: None (dev) atau API Key jika webhook diproteksi
+4. **Authentication:**
+   - Jika `WEBHOOK_AUTH_ENABLED=true`: API Key — header kustom **`X-API-Key`**, nilai = `WEBHOOK_API_KEY` dari `.env`
+   - Jika `WEBHOOK_AUTH_ENABLED=false`: pilih **None** (tanpa auth)
 5. Paste Instructions dari `workflows/custom-gpt-instructions.md`
 6. Publish / update GPT
 
@@ -235,6 +251,11 @@ Dify tidak wajib jika user sudah memakai Custom GPT. Schema OpenAPI yang sama bi
 | `.env` / `.env.example` | Konfigurasi & rahasia |
 | `nginx/default.conf` | Reverse proxy webhook & UI |
 | `sql/init-bimbel-tables.sql` | Skema tabel + RPC |
+| `sql/migrate-embedding-3072.sql` | Migrasi kolom `documents.embedding` ke `vector(3072)` (Gemini default) |
+| `sql/fix-nama-siswa-duplikat.sql` | Samakan ejaan nama siswa (`Aqila` vs `AQILA`) di rata-rata, ranking, dan nomor pengerjaan |
+| `sql/add-group-filter-rata-rata.sql` | Filter kelompok di `get_rata_rata_universal` (`search_group`, `only_with_group`) |
+| `sql/add-daftar-kelompok.sql` | Kompatibilitas RPC kelompok + ringkasan kelompok di `get_status_data` |
+| `sql/add-master-attribute-summary.sql` | Inventaris universal atribut JSONB `master_lookup` (kelompok, kampus, menu belajar, dll.) |
 | `sql/add-metadata-normalize.sql` | Step 2: kamus key + fungsi normalisasi |
 | `data/n8n` | Persistensi n8n |
 | `data/files` | Binary / export sementara |
@@ -427,11 +448,37 @@ Alur Excel/CSV:
 
 ```text
 Extract All Sheets → Parse Form Response → Route Form Response
-  ├─ Google Forms / tryout (Score + Nama) → Normalize Metadata Keys → insert
+  ├─ Google Forms / tryout (Score + Nama) → Normalize Metadata Keys
+  │    → Enrich from Master → Filter Nilai Rows → Delete Before Insert → insert
   └─ Rekap biasa → Aggregate → Basic LLM Chain → Parse String to JSON
-       → Normalize Metadata Keys → delete_file_data → insert data_sekolah_v2
-       → Mark Ingest Log → Sync Bimbel
+       → Normalize Metadata Keys → Enrich from Master → Filter Nilai Rows
+       → delete_file_data → insert data_sekolah_v2
+       → Mark Ingest Log
 ```
+
+### Enrich from Master (`master_lookup`)
+
+Setelah key baku ada, node **Enrich from Master** menempel atribut dari
+`master_lookup` ke baris nilai/tryout (tanpa LLM):
+
+- **Kontrak** di tabel `enrich_contract`: jenis master + field kunci
+  (`siswa` → `student`, `tutor` → `tutor`). Jenis baru = 1 baris kontrak.
+- **Tempel semua** isi `atribut` JSON yang masih kosong di file nilai. Tidak menimpa
+  `student`, `score`, `responses`, tanggal/pengerjaan, atau kunci join.
+- Baris **profil master** (ada `student`, tanpa `score` / `responses`) → di-upsert ke
+  `master_lookup` lewat `upsert_master_lookup_batch`, lalu **tidak** disimpan ke
+  `data_sekolah_v2` (node **Filter Nilai Rows**).
+- Baris **nilai/tryout** tetap masuk `data_sekolah_v2` dan di-enrich dari master.
+- `match_status`: `matched` / `unmatched` / `skipped`; `master_ref` = id per jenis.
+- `field_source`: per kolom, master mana yang menempel. Hapus file master di Drive
+  (`cleanup_drive_file`) hanya mencabut kolom itu, lalu mengisi ulang dari master
+  lain yang masih ada. Kolom asli file tidak diubah.
+- Dua master menulis key yang sama: yang pertama menang; yang kalah tercatat di
+  `field_conflict` (agent tidak menampilkan ini kecuali diminta).
+- Data lama: `SELECT enrich_data_sekolah_from_master();`
+
+SQL: `sql/add-master-lookup.sql`  
+Code: `scripts/n8n-code/enrich-from-master.js`
 
 ### Export Google Forms / Tryout (kolom Score + Nama)
 
@@ -487,9 +534,7 @@ Header yang hanya berisi nomor (`6.`) dianggap **soal gambar**: `type: "image"`,
 Format rekap biasa (header `Nama Siswa`, `Skor`, `Mapel`, …) tetap lewat LLM.
 
 - Kamus sinonim: tabel `metadata_key_map` (+ mirror di Code node)
-- Fungsi SQL: `normalize_metadata_keys`, `normalize_data_sekolah_row`, `sync_bimbel_from_data_sekolah`
-- Script SQL: `sql/add-metadata-normalize.sql`
-- `Sync Bimbel` mengisi tabel `"Bimbel"` agar RPC `get_rata_rata_mapel` tetap jalan
+- Fungsi SQL: `normalize_metadata_keys`, `normalize_data_sekolah_row`
 
 Tambah sinonim baru (contoh `NIS` → `student`):
 

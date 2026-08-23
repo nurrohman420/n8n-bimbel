@@ -93,6 +93,9 @@ services:
       # Code node: izinkan parse Excel semua sheet
       NODE_FUNCTION_ALLOW_BUILTIN: "*"
       NODE_FUNCTION_ALLOW_EXTERNAL: xlsx
+      WEBHOOK_API_KEY: ${WEBHOOK_API_KEY}
+      WEBHOOK_AUTH_ENABLED: ${WEBHOOK_AUTH_ENABLED:-true}
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
     volumes:
       - ./data/n8n:/home/node/.n8n
       - ./data/files:/files
@@ -110,8 +113,22 @@ services:
     restart: unless-stopped
     ports:
       - "${NGINX_PORT:-8088}:80"
+    environment:
+      WEBHOOK_API_KEY: ${WEBHOOK_API_KEY}
+      WEBHOOK_AUTH_ENABLED: ${WEBHOOK_AUTH_ENABLED:-true}
     volumes:
-      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./nginx/default.conf:/etc/nginx/webhook.conf.template:ro
+      - ./nginx/noauth.conf:/etc/nginx/webhook.noauth.conf.template:ro
+    command:
+      - /bin/sh
+      - -c
+      - |
+        if [ "$$WEBHOOK_AUTH_ENABLED" = "true" ] || [ "$$WEBHOOK_AUTH_ENABLED" = "1" ]; then
+          sed "s|__WEBHOOK_API_KEY__|$$WEBHOOK_API_KEY|g" /etc/nginx/webhook.conf.template > /etc/nginx/conf.d/default.conf
+        else
+          cp /etc/nginx/webhook.noauth.conf.template /etc/nginx/conf.d/default.conf
+        fi
+        nginx -g "daemon off;"
     depends_on:
       - n8n
     networks:

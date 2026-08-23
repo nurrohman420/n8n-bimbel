@@ -108,41 +108,14 @@ for (const file of files) {
       typeVersion: 2,
       position: [1360, 1056],
     },
-    {
-      parameters: {
-        method: 'POST',
-        url: 'http://postgrest:3000/rpc/sync_bimbel_from_data_sekolah',
-        sendHeaders: true,
-        headerParameters: {
-          parameters: [{ name: 'Content-Type', value: 'application/json' }],
-        },
-        sendBody: true,
-        specifyBody: 'json',
-        jsonBody:
-          '={\n  \"p_drive_file_id\": \"{{ $(\'Download file\').first().json.id }}\"\n}',
-        options: {},
-      },
-      id: 'sync-bimbel-001',
-      name: 'Sync Bimbel',
-      type: 'n8n-nodes-base.httpRequest',
-      typeVersion: 4.5,
-      position: [2144, 1056],
-      executeOnce: true,
-      retryOnFail: true,
-      maxTries: 3,
-      waitBetweenTries: 2000,
-    },
   );
 
-  // Parse -> Normalize -> delete -> insert -> mark -> sync
+  // Parse -> Normalize -> delete -> insert -> mark
   wf.connections['Parse String to JSON1'] = {
     main: [[{ node: 'Normalize Metadata Keys', type: 'main', index: 0 }]],
   };
   wf.connections['Normalize Metadata Keys'] = {
     main: [[{ node: 'HTTP Request5', type: 'main', index: 0 }]],
-  };
-  wf.connections['Mark Ingest Log'] = {
-    main: [[{ node: 'Sync Bimbel', type: 'main', index: 0 }]],
   };
 
   const insertNode = wf.nodes.find((n) => n.name === 'HTTP Request');

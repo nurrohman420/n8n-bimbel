@@ -14,6 +14,8 @@ const ALIAS = {
   tutor: 'tutor', pengampu: 'tutor', guru: 'tutor', pengajar: 'tutor', teacher: 'tutor',
   group: 'group', kelompok: 'group', 'kelompok belajar': 'group', kelompok_belajar: 'group',
   rombongan: 'group',
+  campus: 'campus', kampus: 'campus', cabang: 'campus',
+  'kampus cabang': 'campus', kampus_cabang: 'campus',
   date: 'date', tanggal: 'date', tgl: 'date', hari: 'date', timestamp: 'date',
   submitted_at: 'submitted_at', 'submitted at': 'submitted_at', waktu: 'submitted_at',
   predicate: 'predicate', predikat: 'predicate',

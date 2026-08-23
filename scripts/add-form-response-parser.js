@@ -143,8 +143,14 @@ function patchWorkflow(raw) {
   }
 
   wf.connections['Normalize Metadata Keys'] = {
-    main: [[{ node: 'Delete Before Insert', type: 'main', index: 0 }]],
+    main: [[{ node: 'Enrich from Master', type: 'main', index: 0 }]],
   };
+
+  if (wf.nodes.some((n) => n.name === 'Enrich from Master')) {
+    wf.connections['Enrich from Master'] = {
+      main: [[{ node: 'Delete Before Insert', type: 'main', index: 0 }]],
+    };
+  }
 
   wf.connections['Extract All Sheets'] = {
     main: [[{ node: 'Parse Form Response', type: 'main', index: 0 }]],

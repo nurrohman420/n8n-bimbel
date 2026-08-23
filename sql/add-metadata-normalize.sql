@@ -243,46 +243,4 @@ $$;
 GRANT EXECUTE ON FUNCTION normalize_data_sekolah_row(BIGINT, TEXT) TO web_anon;
 GRANT EXECUTE ON FUNCTION normalize_data_sekolah_row(BIGINT, TEXT) TO postgres;
 
--- Sinkronkan data NILAI ke tabel "Bimbel" agar get_rata_rata_mapel tetap jalan
-CREATE OR REPLACE FUNCTION sync_bimbel_from_data_sekolah (
-  p_drive_file_id TEXT DEFAULT NULL
-)
-RETURNS BIGINT
-LANGUAGE plpgsql
-AS $$
-DECLARE
-  synced BIGINT := 0;
-BEGIN
-  IF p_drive_file_id IS NOT NULL THEN
-    DELETE FROM "Bimbel" b
-    WHERE b.data_lengkap->>'drive_file_id' = p_drive_file_id;
-  END IF;
-
-  INSERT INTO "Bimbel" (data_lengkap)
-  SELECT jsonb_build_object(
-           'student', d.metadata->>'student',
-           'subject', d.metadata->>'subject',
-           'score', d.metadata->'score',
-           'meeting', d.metadata->'meeting',
-           'group', d.metadata->>'group',
-           'class', d.metadata->>'class',
-           'drive_file_id', d.drive_file_id,
-           'source_file', d.source_file
-         )
-  FROM data_sekolah_v2 d
-  WHERE d.category = 'NILAI'
-    AND (d.status = 'ACTIVE' OR d.status IS NULL)
-    AND (p_drive_file_id IS NULL OR d.drive_file_id = p_drive_file_id)
-    AND d.metadata ? 'student'
-    AND d.metadata ? 'subject'
-    AND d.metadata ? 'score';
-
-  GET DIAGNOSTICS synced = ROW_COUNT;
-  RETURN synced;
-END;
-$$;
-
-GRANT EXECUTE ON FUNCTION sync_bimbel_from_data_sekolah(TEXT) TO web_anon;
-GRANT EXECUTE ON FUNCTION sync_bimbel_from_data_sekolah(TEXT) TO postgres;
-
 NOTIFY pgrst, 'reload schema';

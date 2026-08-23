@@ -64,7 +64,7 @@ for (const n of wf.nodes) {
     p.sendBody = true;
     p.specifyBody = 'json';
     p.jsonBody =
-      '={\n  "target_file_id": "{{ $json.drive_file_id }}"\n}';
+      '={\n  "target_file_id": "{{ $json.id || $json.drive_file_id }}"\n}';
   }
 
   if (n.name === 'HTTP Request5') {

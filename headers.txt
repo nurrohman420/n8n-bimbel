@@ -1,0 +1,12 @@
+HTTP/1.1 200 OK
+Date: Sun, 23 Aug 2026 01:01:30 GMT
+Content-Type: text/html; charset=utf-8
+Content-Length: 90
+Connection: keep-alive
+CF-Ray: a2f62fb5cbf0155a-MLG
+CF-Cache-Status: DYNAMIC
+ETag: W/"5a-8Zn1Jz5vm3MUir9trLCbWYfMt2w"
+Server: cloudflare
+Vary: Accept-Encoding
+content-security-policy: sandbox allow-downloads allow-forms allow-modals allow-orientation-lock allow-pointer-lock allow-popups allow-popups-to-escape-sandbox allow-presentation allow-scripts allow-top-navigation-by-user-activation allow-top-navigation-to-custom-protocols
+

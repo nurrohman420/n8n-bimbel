@@ -14,7 +14,7 @@ CREATE TABLE IF NOT EXISTS documents (
   id             BIGSERIAL PRIMARY KEY,
   content        TEXT,
   metadata       JSONB DEFAULT '{}'::jsonb,
-  embedding      vector(768),
+  embedding      vector(3072),
   drive_file_id  TEXT,
   created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -27,7 +27,7 @@ CREATE INDEX IF NOT EXISTS idx_documents_metadata
   ON documents USING GIN (metadata);
 
 CREATE INDEX IF NOT EXISTS idx_documents_embedding_hnsw
-  ON documents USING hnsw (embedding vector_cosine_ops);
+  ON documents USING hnsw ((embedding::halfvec(3072)) halfvec_cosine_ops);
 
 -- =========================================================
 -- data_sekolah_v2 : banyak baris per file (nilai/siswa/metadata)
@@ -73,19 +73,6 @@ CREATE INDEX IF NOT EXISTS idx_data_sekolah_v2_metadata
   ON data_sekolah_v2 USING GIN (metadata);
 
 -- =========================================================
--- "Bimbel" : dipakai RPC get_rata_rata_mapel
--- =========================================================
-CREATE TABLE IF NOT EXISTS "Bimbel" (
-  id            BIGSERIAL PRIMARY KEY,
-  data_lengkap  JSONB NOT NULL DEFAULT '{}'::jsonb,
-  created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
-CREATE INDEX IF NOT EXISTS idx_bimbel_data_lengkap
-  ON "Bimbel" USING GIN (data_lengkap);
-
--- =========================================================
 -- drive_trash_processed : dedup cleanup
 -- =========================================================
 CREATE TABLE IF NOT EXISTS drive_trash_processed (
@@ -102,7 +89,7 @@ CREATE INDEX IF NOT EXISTS idx_drive_trash_processed_at
 -- RPC: match_documents (n8n Supabase / Postgres Vector Store)
 -- =========================================================
 CREATE OR REPLACE FUNCTION match_documents (
-  query_embedding vector(768),
+  query_embedding vector(3072),
   match_count     INT DEFAULT NULL,
   filter          JSONB DEFAULT '{}'::jsonb
 )
@@ -126,35 +113,6 @@ BEGIN
   WHERE documents.metadata @> filter
   ORDER BY documents.embedding <=> query_embedding
   LIMIT match_count;
-END;
-$$;
-
--- =========================================================
--- RPC: get_rata_rata_mapel
--- =========================================================
-CREATE OR REPLACE FUNCTION get_rata_rata_mapel (
-  search_subject TEXT DEFAULT ''
-)
-RETURNS TABLE (
-  mata_pelajaran  TEXT,
-  kelompok        TEXT,
-  rata_rata_nilai NUMERIC,
-  total_siswa     BIGINT
-)
-LANGUAGE plpgsql
-STABLE
-AS $$
-BEGIN
-  RETURN QUERY
-  SELECT
-    (data_lengkap->>'subject')::text AS mata_pelajaran,
-    COALESCE((data_lengkap->>'group')::text, 'Tanpa Kelompok') AS kelompok,
-    ROUND(AVG((data_lengkap->>'score')::numeric), 2) AS rata_rata_nilai,
-    COUNT(data_lengkap->>'student') AS total_siswa
-  FROM "Bimbel"
-  WHERE (data_lengkap->>'subject') ILIKE '%' || COALESCE(search_subject, '') || '%'
-  GROUP BY (data_lengkap->>'subject'), COALESCE((data_lengkap->>'group')::text, 'Tanpa Kelompok')
-  ORDER BY kelompok ASC;
 END;
 $$;
 

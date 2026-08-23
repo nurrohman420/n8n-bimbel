@@ -413,30 +413,16 @@
       },
       {
         "parameters": {
-          "method": "POST",
-          "url": "=http://postgrest:3000/rpc/delete_file_data",
-          "sendHeaders": true,
-          "headerParameters": {
-            "parameters": [
-              {
-                "name": "Content-Type",
-                "value": "application/json"
-              }
-            ]
-          },
-          "sendBody": true,
-          "specifyBody": "json",
-          "jsonBody": "={\n  \"target_file_id\": \"{{ $json.drive_file_id }}\"\n}",
-          "options": {}
+          "jsCode": "// Cleanup DB saat file Drive trash / 404 (jalur Schedule Trigger).\nconst POSTGREST = 'http://postgrest:3000';\nconst srcItems = $('HTTP Request2').all();\n\nconst out = [];\n\nfor (const item of items) {\n  let fileId = item.json.id || item.json.drive_file_id;\n\n  if (!fileId && item.pairedItem) {\n    const idx = item.pairedItem.item ?? 0;\n    fileId = srcItems[idx]?.json?.drive_file_id;\n  }\n\n  if (!fileId) {\n    continue;\n  }\n\n  await this.helpers.httpRequest({\n    method: 'POST',\n    url: `${POSTGREST}/rpc/delete_file_data`,\n    headers: { 'Content-Type': 'application/json' },\n    body: { target_file_id: fileId },\n    json: true,\n  });\n\n  out.push({ json: { drive_file_id: fileId, cleaned: true } });\n}\n\nreturn out.length ? out : [{ json: { skipped: true, reason: 'no file id' } }];\n"
         },
-        "type": "n8n-nodes-base.httpRequest",
-        "typeVersion": 4.5,
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
         "position": [
           80,
           2064
         ],
         "id": "246a34b5-d040-4452-b0b9-4425c8b1bc93",
-        "name": "HTTP Request3"
+        "name": "Cleanup Drive File"
       },
       {
         "parameters": {
@@ -701,7 +687,7 @@
       },
       {
         "parameters": {
-          "jsCode": "const ALIAS = {\n  student: 'student', nama: 'student', 'nama siswa': 'student', nama_siswa: 'student',\n  namasiswa: 'student', siswa: 'student', name: 'student', participant: 'student',\n  subject: 'subject', mapel: 'subject', 'mata pelajaran': 'subject', mata_pelajaran: 'subject',\n  matapelajaran: 'subject', pelajaran: 'subject',\n  score: 'score', skor: 'score', nilai: 'score', 'nilai siswa': 'score', nilai_siswa: 'score',\n  poin: 'score', point: 'score',\n  meeting: 'meeting', pertemuan: 'meeting', 'pertemuan ke': 'meeting', pertemuan_ke: 'meeting',\n  sesi: 'meeting', session: 'meeting',\n  pengerjaan: 'pengerjaan', 'pengerjaan ke': 'pengerjaan', pengerjaan_ke: 'pengerjaan',\n  percobaan: 'pengerjaan', attempt: 'pengerjaan', attempts: 'pengerjaan',\n  class: 'class', kelas: 'class', tingkat: 'class', grade: 'class',\n  topic: 'topic', materi: 'topic', topik: 'topic', bab: 'topic',\n  tutor: 'tutor', pengampu: 'tutor', guru: 'tutor', pengajar: 'tutor', teacher: 'tutor',\n  group: 'group', kelompok: 'group', 'kelompok belajar': 'group', kelompok_belajar: 'group',\n  rombongan: 'group',\n  date: 'date', tanggal: 'date', tgl: 'date', hari: 'date', timestamp: 'date',\n  submitted_at: 'submitted_at', 'submitted at': 'submitted_at', waktu: 'submitted_at',\n  predicate: 'predicate', predikat: 'predicate',\n  note: 'note', catatan: 'note', keterangan: 'note', remark: 'note', remarks: 'note',\n  paket: 'paket', 'paket soal': 'paket', package: 'paket',\n  assessment_type: 'assessment_type', 'assessment type': 'assessment_type', jenis: 'assessment_type',\n  is_answer_key: 'is_answer_key', jawaban: 'is_answer_key',\n  responses: 'responses', response_count: 'response_count',\n  sheet: 'sheet', _sheetname: 'sheet', sheetname: 'sheet', 'nama sheet': 'sheet',\n  attendance: 'attendance', kehadiran: 'attendance', hadir: 'attendance',\n  'status kehadiran': 'attendance', status_kehadiran: 'attendance', absen: 'attendance',\n  presence: 'attendance',\n};\n\nfunction normalizeKey(key) {\n  return String(key || '')\n    .replace(/^\\uFEFF/, '')\n    .trim()\n    .toLowerCase()\n    .replace(/[\\s_]+/g, ' ');\n}\n\nfunction toNumberMaybe(value) {\n  if (typeof value === 'number') return value;\n  if (typeof value !== 'string') return value;\n  const cleaned = value.trim().replace(',', '.');\n  if (!cleaned || /[^0-9.+-]/.test(cleaned)) return value;\n  const n = Number(cleaned);\n  return Number.isFinite(n) ? n : value;\n}\n\nfunction normalizeMetadata(meta, category) {\n  const out = {};\n  const extras = {};\n  for (const [rawKey, rawVal] of Object.entries(meta || {})) {\n    const alias = normalizeKey(rawKey);\n    const canon = ALIAS[alias];\n    if (!canon) {\n      extras[alias.replace(/\\s+/g, '_')] = rawVal;\n      continue;\n    }\n    if (out[canon] === undefined || out[canon] === null || out[canon] === '') {\n      out[canon] = rawVal;\n    }\n  }\n\n  if (out.score !== undefined) out.score = toNumberMaybe(out.score);\n  if (out.meeting !== undefined) out.meeting = toNumberMaybe(out.meeting);\n  if (out.pengerjaan !== undefined) out.pengerjaan = toNumberMaybe(out.pengerjaan);\n\n  return { ...out, ...extras, _normalized: true, _category: category || null };\n}\n\nreturn items.map((item) => {\n  const category = item.json.category || 'NILAI';\n  const metadata = normalizeMetadata(item.json.metadata || {}, category);\n  return {\n    json: {\n      category,\n      source_file: item.json.source_file || null,\n      drive_file_id: item.json.drive_file_id || null,\n      status: item.json.status || 'ACTIVE',\n      metadata,\n    },\n    pairedItem: item.pairedItem,\n  };\n});\n"
+          "jsCode": "const ALIAS = {\n  student: 'student', nama: 'student', 'nama siswa': 'student', nama_siswa: 'student',\n  namasiswa: 'student', siswa: 'student', name: 'student', participant: 'student',\n  subject: 'subject', mapel: 'subject', 'mata pelajaran': 'subject', mata_pelajaran: 'subject',\n  matapelajaran: 'subject', pelajaran: 'subject',\n  score: 'score', skor: 'score', nilai: 'score', 'nilai siswa': 'score', nilai_siswa: 'score',\n  poin: 'score', point: 'score',\n  meeting: 'meeting', pertemuan: 'meeting', 'pertemuan ke': 'meeting', pertemuan_ke: 'meeting',\n  sesi: 'meeting', session: 'meeting',\n  pengerjaan: 'pengerjaan', 'pengerjaan ke': 'pengerjaan', pengerjaan_ke: 'pengerjaan',\n  percobaan: 'pengerjaan', attempt: 'pengerjaan', attempts: 'pengerjaan',\n  class: 'class', kelas: 'class', tingkat: 'class', grade: 'class',\n  topic: 'topic', materi: 'topic', topik: 'topic', bab: 'topic',\n  tutor: 'tutor', pengampu: 'tutor', guru: 'tutor', pengajar: 'tutor', teacher: 'tutor',\n  group: 'group', kelompok: 'group', 'kelompok belajar': 'group', kelompok_belajar: 'group',\n  rombongan: 'group',\n  campus: 'campus', kampus: 'campus', cabang: 'campus',\n  'kampus cabang': 'campus', kampus_cabang: 'campus',\n  date: 'date', tanggal: 'date', tgl: 'date', hari: 'date', timestamp: 'date',\n  submitted_at: 'submitted_at', 'submitted at': 'submitted_at', waktu: 'submitted_at',\n  predicate: 'predicate', predikat: 'predicate',\n  note: 'note', catatan: 'note', keterangan: 'note', remark: 'note', remarks: 'note',\n  paket: 'paket', 'paket soal': 'paket', package: 'paket',\n  assessment_type: 'assessment_type', 'assessment type': 'assessment_type', jenis: 'assessment_type',\n  is_answer_key: 'is_answer_key', jawaban: 'is_answer_key',\n  responses: 'responses', response_count: 'response_count',\n  sheet: 'sheet', _sheetname: 'sheet', sheetname: 'sheet', 'nama sheet': 'sheet',\n  attendance: 'attendance', kehadiran: 'attendance', hadir: 'attendance',\n  'status kehadiran': 'attendance', status_kehadiran: 'attendance', absen: 'attendance',\n  presence: 'attendance',\n};\n\nfunction normalizeKey(key) {\n  return String(key || '')\n    .replace(/^\\uFEFF/, '')\n    .trim()\n    .toLowerCase()\n    .replace(/[\\s_]+/g, ' ');\n}\n\nfunction toNumberMaybe(value) {\n  if (typeof value === 'number') return value;\n  if (typeof value !== 'string') return value;\n  const cleaned = value.trim().replace(',', '.');\n  if (!cleaned || /[^0-9.+-]/.test(cleaned)) return value;\n  const n = Number(cleaned);\n  return Number.isFinite(n) ? n : value;\n}\n\nfunction normalizeMetadata(meta, category) {\n  const out = {};\n  const extras = {};\n  for (const [rawKey, rawVal] of Object.entries(meta || {})) {\n    const alias = normalizeKey(rawKey);\n    const canon = ALIAS[alias];\n    if (!canon) {\n      extras[alias.replace(/\\s+/g, '_')] = rawVal;\n      continue;\n    }\n    if (out[canon] === undefined || out[canon] === null || out[canon] === '') {\n      out[canon] = rawVal;\n    }\n  }\n\n  if (out.score !== undefined) out.score = toNumberMaybe(out.score);\n  if (out.meeting !== undefined) out.meeting = toNumberMaybe(out.meeting);\n  if (out.pengerjaan !== undefined) out.pengerjaan = toNumberMaybe(out.pengerjaan);\n\n  return { ...out, ...extras, _normalized: true, _category: category || null };\n}\n\nreturn items.map((item) => {\n  const category = item.json.category || 'NILAI';\n  const metadata = normalizeMetadata(item.json.metadata || {}, category);\n  return {\n    json: {\n      category,\n      source_file: item.json.source_file || null,\n      drive_file_id: item.json.drive_file_id || null,\n      status: item.json.status || 'ACTIVE',\n      metadata,\n    },\n    pairedItem: item.pairedItem,\n  };\n});\n"
         },
         "id": "normalize-meta-001",
         "name": "Normalize Metadata Keys",
@@ -711,37 +697,6 @@
           1360,
           1056
         ]
-      },
-      {
-        "parameters": {
-          "method": "POST",
-          "url": "http://postgrest:3000/rpc/sync_bimbel_from_data_sekolah",
-          "sendHeaders": true,
-          "headerParameters": {
-            "parameters": [
-              {
-                "name": "Content-Type",
-                "value": "application/json"
-              }
-            ]
-          },
-          "sendBody": true,
-          "specifyBody": "json",
-          "jsonBody": "={\n  \"p_drive_file_id\": \"{{ $('Download file').first().json.id }}\"\n}",
-          "options": {}
-        },
-        "id": "sync-bimbel-001",
-        "name": "Sync Bimbel",
-        "type": "n8n-nodes-base.httpRequest",
-        "typeVersion": 4.5,
-        "position": [
-          2144,
-          1056
-        ],
-        "executeOnce": true,
-        "retryOnFail": true,
-        "maxTries": 3,
-        "waitBetweenTries": 2000
       },
       {
         "parameters": {
@@ -799,6 +754,32 @@
         ],
         "id": "route-form-response-001",
         "name": "Route Form Response"
+      },
+      {
+        "parameters": {
+          "jsCode": "const POSTGREST = 'http://postgrest:3000';\r\n\r\nconst RESERVED = new Set([\r\n  'student', 'score', 'responses', 'response_count',\r\n  'date', 'submitted_at', 'pengerjaan', 'assessment_type', 'paket',\r\n  'subject', 'is_answer_key', 'sheet', 'meeting',\r\n    'match_status', 'student_id', 'master_ref', 'field_source', 'field_conflict',\r\n    'predicate', 'note', 'attendance',\r\n  '_normalized', '_category', 'kunci', 'nama', 'nama_normalized',\r\n  'jenis', 'id', 'label',\r\n]);\r\n\r\n// Sama dengan kamus Normalize Metadata Keys: sinonim → key baku.\r\n// Bukan whitelist. Key di luar kamus tetap ditempel apa adanya (mis. asrama).\r\nconst ALIAS = {\r\n  student: 'student', nama: 'student', 'nama siswa': 'student', nama_siswa: 'student',\r\n  namasiswa: 'student', siswa: 'student', name: 'student', participant: 'student',\r\n  subject: 'subject', mapel: 'subject', 'mata pelajaran': 'subject', mata_pelajaran: 'subject',\r\n  matapelajaran: 'subject', pelajaran: 'subject',\r\n  score: 'score', skor: 'score', nilai: 'score', 'nilai siswa': 'score', nilai_siswa: 'score',\r\n  poin: 'score', point: 'score',\r\n  meeting: 'meeting', pertemuan: 'meeting', 'pertemuan ke': 'meeting', pertemuan_ke: 'meeting',\r\n  sesi: 'meeting', session: 'meeting',\r\n  pengerjaan: 'pengerjaan', 'pengerjaan ke': 'pengerjaan', pengerjaan_ke: 'pengerjaan',\r\n  percobaan: 'pengerjaan', attempt: 'pengerjaan', attempts: 'pengerjaan',\r\n  class: 'class', kelas: 'class', tingkat: 'class', grade: 'class',\r\n  topic: 'topic', materi: 'topic', topik: 'topic', bab: 'topic',\r\n  tutor: 'tutor', pengampu: 'tutor', guru: 'tutor', pengajar: 'tutor', teacher: 'tutor',\r\n  group: 'group', kelompok: 'group', 'kelompok belajar': 'group', kelompok_belajar: 'group',\r\n  rombongan: 'group',\r\n  campus: 'campus', kampus: 'campus', cabang: 'campus',\r\n  'kampus cabang': 'campus', kampus_cabang: 'campus',\r\n  date: 'date', tanggal: 'date', tgl: 'date', hari: 'date', timestamp: 'date',\r\n  submitted_at: 'submitted_at', 'submitted at': 'submitted_at', waktu: 'submitted_at',\r\n  predicate: 'predicate', predikat: 'predicate',\r\n  note: 'note', catatan: 'note', keterangan: 'note', remark: 'note', remarks: 'note',\r\n  paket: 'paket', 'paket soal': 'paket', package: 'paket',\r\n  assessment_type: 'assessment_type', 'assessment type': 'assessment_type', jenis: 'assessment_type',\r\n  is_answer_key: 'is_answer_key', jawaban: 'is_answer_key',\r\n  responses: 'responses', response_count: 'response_count',\r\n  sheet: 'sheet', _sheetname: 'sheet', sheetname: 'sheet', 'nama sheet': 'sheet',\r\n  attendance: 'attendance', kehadiran: 'attendance', hadir: 'attendance',\r\n  'status kehadiran': 'attendance', status_kehadiran: 'attendance', absen: 'attendance',\r\n  presence: 'attendance',\r\n};\r\n\r\nfunction normalizeKey(key) {\r\n  return String(key || '')\r\n    .replace(/^\\uFEFF/, '')\r\n    .trim()\r\n    .toLowerCase()\r\n    .replace(/[\\s_]+/g, ' ');\r\n}\r\n\r\nfunction normalizeName(value) {\r\n  const text = String(value || '')\r\n    .toLowerCase()\r\n    .trim()\r\n    .replace(/\\s+/g, ' ');\r\n  return text || null;\r\n}\r\n\r\nfunction isFilled(value) {\r\n  if (value === undefined || value === null) return false;\r\n  if (typeof value === 'object') {\r\n    if (Array.isArray(value)) return value.length > 0;\r\n    return Object.keys(value).length > 0;\r\n  }\r\n  return String(value).trim() !== '';\r\n}\r\n\r\nfunction canonAttrKey(key) {\r\n  const alias = normalizeKey(key);\r\n  if (!alias) return '';\r\n  return ALIAS[alias] || alias.replace(/\\s+/g, '_');\r\n}\r\n\r\nfunction stampAttrs(metadata, attrs, extraSkip, source) {\r\n  const next = { ...metadata };\r\n  const skip = extraSkip ? new Set([...RESERVED, extraSkip, 'field_source', 'field_conflict']) : RESERVED;\r\n  const fieldSource = { ...(next.field_source && typeof next.field_source === 'object' ? next.field_source : {}) };\r\n  const fieldConflict = { ...(next.field_conflict && typeof next.field_conflict === 'object' ? next.field_conflict : {}) };\r\n\r\n  for (const [rawKey, rawVal] of Object.entries(attrs || {})) {\r\n    const key = canonAttrKey(rawKey);\r\n    if (!key || skip.has(key) || !isFilled(rawVal)) continue;\r\n\r\n    if (isFilled(next[key])) {\r\n      const prev = fieldSource[key];\r\n      if (\r\n        source\r\n        && prev\r\n        && Number(prev.master_id) !== Number(source.id)\r\n      ) {\r\n        fieldConflict[key] = {\r\n          kept: prev,\r\n          skipped: { jenis: source.jenis, master_id: source.id },\r\n        };\r\n      }\r\n      continue;\r\n    }\r\n\r\n    next[key] = rawVal;\r\n    if (source) {\r\n      fieldSource[key] = { jenis: source.jenis, master_id: source.id };\r\n    }\r\n  }\r\n\r\n  if (Object.keys(fieldSource).length) next.field_source = fieldSource;\r\n  else delete next.field_source;\r\n  if (Object.keys(fieldConflict).length) next.field_conflict = fieldConflict;\r\n  else delete next.field_conflict;\r\n  return next;\r\n}\r\n\r\nfunction collectAtribut(metadata, lookupField) {\r\n  const atribut = {};\r\n  for (const [key, value] of Object.entries(metadata || {})) {\r\n    const canon = canonAttrKey(key);\r\n    if (!canon || RESERVED.has(canon) || canon === lookupField) continue;\r\n    if (!isFilled(value)) continue;\r\n    if (typeof value === 'object') continue;\r\n    atribut[canon] = typeof value === 'string' ? value.trim() : value;\r\n  }\r\n  return atribut;\r\n}\r\n\r\nasync function httpGet(url) {\r\n  try {\r\n    const rows = await this.helpers.httpRequest({\r\n      method: 'GET',\r\n      url,\r\n      json: true,\r\n    });\r\n    return Array.isArray(rows) ? rows : [];\r\n  } catch (err) {\r\n    const msg = String(err.message || err);\r\n    if (/404|does not exist|PGRST/i.test(msg)) return [];\r\n    throw err;\r\n  }\r\n}\r\n\r\nconst contracts = await httpGet.call(\r\n  this,\r\n  `${POSTGREST}/enrich_contract?select=jenis,lookup_field`,\r\n);\r\nconst masters = await httpGet.call(\r\n  this,\r\n  `${POSTGREST}/master_lookup?status=eq.ACTIVE&select=id,jenis,kunci,label,atribut`,\r\n);\r\n\r\nconst byJenisKunci = new Map();\r\nfor (const row of masters) {\r\n  const mapKey = `${row.jenis}::${row.kunci}`;\r\n  byJenisKunci.set(mapKey, row);\r\n}\r\n\r\nconst toUpsert = [];\r\n\r\nconst output = items.map((item) => {\r\n  const json = { ...item.json };\r\n  let metadata = { ...(json.metadata || {}) };\r\n  const masterRef = { ...(metadata.master_ref || {}) };\r\n  let anyLookup = false;\r\n  let anyHit = false;\r\n\r\n  for (const contract of contracts) {\r\n    const field = contract.lookup_field;\r\n    const jenis = contract.jenis;\r\n    const lookupKey = normalizeName(metadata[field]);\r\n    if (!lookupKey) continue;\r\n    anyLookup = true;\r\n\r\n    const atribut = collectAtribut(metadata, field);\r\n    const isNilaiRow = isFilled(metadata.score) || Array.isArray(metadata.responses);\r\n    if (Object.keys(atribut).length && (!isNilaiRow || jenis === 'siswa')) {\r\n      toUpsert.push({\r\n        jenis,\r\n        kunci: lookupKey,\r\n        label: String(metadata[field]).trim(),\r\n        atribut,\r\n        source_file: json.source_file || null,\r\n        drive_file_id: json.drive_file_id || null,\r\n      });\r\n    }\r\n\r\n    const master = byJenisKunci.get(`${jenis}::${lookupKey}`);\r\n    if (!master) continue;\r\n    anyHit = true;\r\n    metadata = stampAttrs(metadata, master.atribut || {}, field, {\r\n      jenis,\r\n      id: master.id,\r\n    });\r\n    masterRef[jenis] = master.id;\r\n  }\r\n\r\n  if (!anyLookup) metadata.match_status = 'skipped';\r\n  else metadata.match_status = anyHit ? 'matched' : 'unmatched';\r\n  if (Object.keys(masterRef).length) metadata.master_ref = masterRef;\r\n  json.metadata = metadata;\r\n  return { json, pairedItem: item.pairedItem };\r\n});\r\n\r\nif (toUpsert.length) {\r\n  const seen = new Set();\r\n  const rows = [];\r\n  for (const row of toUpsert) {\r\n    const key = `${row.jenis}::${row.kunci}`;\r\n    if (seen.has(key)) continue;\r\n    seen.add(key);\r\n    rows.push(row);\r\n  }\r\n\r\n  await this.helpers.httpRequest({\r\n    method: 'POST',\r\n    url: `${POSTGREST}/rpc/upsert_master_lookup_batch`,\r\n    headers: { 'Content-Type': 'application/json' },\r\n    body: { p_rows: rows },\r\n    json: true,\r\n  });\r\n}\r\n\r\nreturn output;\r\n"
+        },
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          1472,
+          1056
+        ],
+        "id": "enrich-from-master-001",
+        "name": "Enrich from Master"
+      },
+      {
+        "parameters": {
+          "jsCode": "function isFilled(value) {\r\n  if (value === undefined || value === null) return false;\r\n  if (typeof value === 'object') {\r\n    if (Array.isArray(value)) return value.length > 0;\r\n    return Object.keys(value).length > 0;\r\n  }\r\n  return String(value).trim() !== '';\r\n}\r\n\r\nfunction isMasterProfileRow(metadata) {\r\n  if (!metadata?.student) return false;\r\n  if (isFilled(metadata.score)) return false;\r\n  if (Array.isArray(metadata.responses) && metadata.responses.length > 0) return false;\r\n  return true;\r\n}\r\n\r\n// Baris profil master (nama + kelompok/kampus, tanpa skor/jawaban) hanya ke master_lookup.\r\nreturn items.filter((item) => !isMasterProfileRow(item.json.metadata));\r\n"
+        },
+        "id": "filter-nilai-rows-001",
+        "name": "Filter Nilai Rows",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          1728,
+          1056
+        ]
       }
     ],
     "connections": {
@@ -959,7 +940,7 @@
           ],
           [
             {
-              "node": "HTTP Request3",
+              "node": "Cleanup Drive File",
               "type": "main",
               "index": 0
             }
@@ -970,7 +951,7 @@
         "main": [
           [
             {
-              "node": "HTTP Request3",
+              "node": "Cleanup Drive File",
               "type": "main",
               "index": 0
             }
@@ -1080,7 +1061,7 @@
         "main": [
           [
             {
-              "node": "Delete Before Insert",
+              "node": "Enrich from Master",
               "type": "main",
               "index": 0
             }
@@ -1089,13 +1070,7 @@
       },
       "Mark Ingest Log": {
         "main": [
-          [
-            {
-              "node": "Sync Bimbel",
-              "type": "main",
-              "index": 0
-            }
-          ]
+          []
         ]
       },
       "Parse Form Response": {
@@ -1132,6 +1107,28 @@
           [
             {
               "node": "HTTP Request",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Enrich from Master": {
+        "main": [
+          [
+            {
+              "node": "Filter Nilai Rows",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Filter Nilai Rows": {
+        "main": [
+          [
+            {
+              "node": "Delete Before Insert",
               "type": "main",
               "index": 0
             }
